@@ -1,4 +1,13 @@
-## Agent skills
+# Repository Guidelines
+
+## to-spec and to-ticket
+
+When the user invokes the `to-spec` or `to-tickets` skill, ask them where to save the output based on the task scope:
+
+- **GitHub Issue**: For large tasks or work requiring team collaboration.
+- **`docs/.scratch/`**: For small tasks that can be solved quickly. Once the task is completed, rename the `spec.md` file and archive it in `docs/adr/`.
+
+## Governance
 
 ### Issue tracker
 
