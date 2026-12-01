@@ -1,10 +1,14 @@
 import pytest
 
-from datamodel import Course
+from datamodel import Course, load_seed_data
 
 
 @pytest.fixture
-def make_course():
+def seed_data():
+    return load_seed_data()[0]
+
+@pytest.fixture
+def make_course_sample():
     """課程工廠：沒傳入的欄位自動給合法預設值，想測哪個欄位就只傳哪個。"""
     def _factory(**overrides) -> Course:
         defaults = {
