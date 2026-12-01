@@ -1,6 +1,6 @@
 import pytest
 
-from datamodel import Course, DuplicateIdError
+from datamodel import Course, DuplicateIdError, ValidationError
 from f1_data_manager.course_manager import add_course, create_course
 
 """create_course"""
@@ -22,6 +22,37 @@ def test_create_course_success():
     )
     assert isinstance(course, Course)
     assert course.code == "test001"
+
+@pytest.mark.parametrize(
+    "field_override",
+    [
+        pytest.param({"code": "   "}, id="invalid_code_blank"),
+        pytest.param({"name": ""}, id="invalid_name_empty"),
+        pytest.param({"credits": 0}, id="invalid_credits_below_min"),
+        pytest.param({"category": "未知類別"}, id="invalid_category_not_in_allowed"),
+        pytest.param({"teacher": "  "}, id="invalid_teacher_blank"),
+        pytest.param({"capacity": 0}, id="invalid_capacity_below_min"),
+        pytest.param({"enrolled": -1}, id="invalid_enrolled_negative"),
+        pytest.param({"room": ""}, id="invalid_room_empty"),
+        pytest.param({"slots": ["9-9"]}, id="invalid_slots_format"),
+    ],
+)
+def test_create_course_each_field_invalid(field_override):
+    valid_args = {
+        "code": "CS101",
+        "name": "計算機概論",
+        "credits": 3,
+        "category": "必修",
+        "teacher": "王老師",
+        "capacity": 50,
+        "enrolled": 0,
+        "room": "E101",
+        "slots": ["1-1", "1-2"],
+    }
+    valid_args.update(field_override)
+
+    with pytest.raises(ValidationError):
+        create_course(**valid_args)
 
 """add_course"""
 
