@@ -1,8 +1,29 @@
 import pytest
 
-from datamodel import Course, DuplicateIdError, load_seed_data
-from f1_data_manager.course_manager import add_course
+from datamodel import Course, DuplicateIdError
+from f1_data_manager.course_manager import add_course, create_course
 
+"""create_course"""
+
+def test_create_course_success():
+    course = create_course(
+        code="test001",
+        name="test",
+        credits=3,
+        category="必修",
+        teacher="testman",
+        capacity=50,
+        enrolled=5,
+        room="A101",
+        slots=[
+            "1-1",
+            "1-2"
+        ]
+    )
+    assert isinstance(course, Course)
+    assert course.code == "test001"
+
+"""add_course"""
 
 def test_add_course_success(seed_data, make_course_sample):
     new_course = make_course_sample()
