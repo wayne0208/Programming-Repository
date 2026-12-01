@@ -17,4 +17,17 @@ def test_add_course_duplicate(seed_data, make_course_sample):
     with pytest.raises(DuplicateIdError):
         add_course(seed_data.courses, dup_course)
 
-# def test_add_course_
+def test_add_course_moretime(seed_data, make_course_sample):
+    init_count = len(seed_data.courses)
+    total_add = 1000
+    courses = [
+        make_course_sample(code=f"test00{i}")
+        for i in range(total_add)
+    ]
+    for course in courses:
+        add_course(seed_data.courses, course)
+
+    assert len(seed_data.courses) == init_count + total_add
+    for course in courses:
+        assert seed_data.courses[course.code] == course
+
