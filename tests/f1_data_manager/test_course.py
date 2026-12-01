@@ -31,3 +31,31 @@ def test_add_course_moretime(seed_data, make_course_sample):
     for course in courses:
         assert seed_data.courses[course.code] == course
 
+def test_add_course_duplicate_does_not_overwrite(seed_data, make_course_sample):
+    original_course = seed_data.courses["CS001"]
+    init_count = len(seed_data.courses)
+    dup_course = make_course_sample(code="CS001", name="被竄改的課名")
+
+    with pytest.raises(DuplicateIdError):
+        add_course(seed_data.courses, dup_course)
+
+    assert len(seed_data.courses) == init_count
+    assert seed_data.courses["CS001"] == original_course
+
+def test_add_course_to_empty_dict(make_course_sample):
+    courses: dict[str, Course] = {}
+    new_course = make_course_sample(code="NEW001")
+
+    add_course(courses, new_course)
+
+    assert len(courses) == 1
+    assert courses["NEW001"] == new_course
+
+def test_add_course_twice_same_new_code(make_course_sample):
+    courses: dict[str, Course] = {}
+    c1 = make_course_sample(code="NEW001", name="第一次")
+    c2 = make_course_sample(code="NEW001", name="第二次")
+
+    add_course(courses, c1)
+    with pytest.raises(DuplicateIdError):
+        add_course(courses, c2)
