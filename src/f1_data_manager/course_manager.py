@@ -5,4 +5,4 @@ def add_course(
     courses: dict[str, Course],
     course: Course
 ) -> None:
-    pass
+    courses[course.code] = course
