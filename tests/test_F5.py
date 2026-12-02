@@ -1,5 +1,6 @@
 from datamodel import load_seed_data
-from F5 import f5
+from f5_filter import f5
+
 
 def test_f5_normal_pass_with_conflict_filtered() -> None:
     """T01 [正常] 多條件篩選成功 + 自動剔除衝堂選修"""
