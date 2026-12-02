@@ -2,12 +2,13 @@
 
 ## 簡介
 
-替`Student`和`Course`的物件包裝了基礎的操作函式，驗證資料合法性由`datamodel`處理而非本模組
+替`Student`和`Course`的物件包裝了基礎的操作函式，實體欄位合法性驗證由`datamodel`處理，查詢函式參數驗證與集合檢查則於本模組拋出對應例外
 
-會丟出兩種錯誤：
+會丟出三種錯誤：
 
 - `DuplicateIdError`
 - `NotFoundError`
+- `ValidationError`（`create_*` 欄位驗證失敗與條件查詢參數不合法時拋出）
 
 錯誤的實作在`datamodel`而非本模組
 
@@ -199,6 +200,136 @@ from data_manager import course_manager, student_manager
 
   ```python
   delete_course(courses, "CS102")
+  ```
+
+---
+
+### 6. `find_courses_by_teacher`
+
+依據授課教師姓名精確篩選課程，回傳保留原字典順序的新課程字典（支援與其他查詢函式鏈式串接）。
+
+- **函式簽名**：
+
+  ```python
+  def find_courses_by_teacher(
+      course_list: dict[str, Course],
+      teacher: str
+  ) -> dict[str, Course]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
+  | `teacher` | `str` | 欲查詢的授課教師姓名（去掉前後空白後不可為空） |
+
+- **回傳值**：`dict[str, Course]` — 符合教師姓名的課程新字典（查無結果回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `teacher` 非 `str` 或去掉前後空白後為空字串時拋出。
+- **使用範例**：
+
+  ```python
+  teacher_courses = course_manager.find_courses_by_teacher(courses, "王大明")
+  ```
+
+---
+
+### 7. `find_courses_by_day`
+
+依據上課星期篩選課程；只要課程任一上課時段落在指定星期即納入結果，回傳保留原字典順序的新課程字典。
+
+- **函式簽名**：
+
+  ```python
+  def find_courses_by_day(
+      course_list: dict[str, Course],
+      day: str
+  ) -> dict[str, Course]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
+  | `day` | `str` | 星期代號，須為 `"1"`～`"7"` 的單一字元（屬於 `datamodel.DAYS`） |
+
+- **回傳值**：`dict[str, Course]` — 該星期有排課的課程新字典（查無結果回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `day` 非長度為 `1` 且屬於 `DAYS` 的字串時拋出。
+- **使用範例**：
+
+  ```python
+  monday_courses = course_manager.find_courses_by_day(courses, "1")
+  ```
+
+---
+
+### 8. `find_courses_by_category`
+
+依據必選修類別精確篩選課程，回傳保留原字典順序的新課程字典。
+
+- **函式簽名**：
+
+  ```python
+  def find_courses_by_category(
+      course_list: dict[str, Course],
+      category: str
+  ) -> dict[str, Course]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
+  | `category` | `str` | 課程類別，須屬於 `datamodel.COURSE_CATEGORIES`（`"必修"` 或 `"選修"`） |
+
+- **回傳值**：`dict[str, Course]` — 符合類別的課程新字典（查無結果回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `category` 非 `str` 或不屬於 `COURSE_CATEGORIES` 時拋出。
+- **使用範例**：
+
+  ```python
+  required_courses = course_manager.find_courses_by_category(courses, "必修")
+  ```
+
+---
+
+### 9. `find_courses_by_remaining_seats`
+
+篩選剩餘名額（`capacity - enrolled`）大於等於指定下限的課程，回傳保留原字典順序的新課程字典；可與其他查詢函式直接鏈式串接。
+
+- **函式簽名**：
+
+  ```python
+  def find_courses_by_remaining_seats(
+      course_list: dict[str, Course],
+      min_seats: int = 1
+  ) -> dict[str, Course]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
+  | `min_seats` | `int` | 最低剩餘名額下限（預設 `1`，須為非 `bool` 且 `>= 0` 的整數） |
+
+- **回傳值**：`dict[str, Course]` — 剩餘名額滿足下限的課程新字典（查無結果回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `min_seats` 為負數、非整數或布林值（`True` / `False`）時拋出。
+- **使用範例**：
+
+  ```python
+  available_monday_required = course_manager.find_courses_by_remaining_seats(
+      course_manager.find_courses_by_day(
+          course_manager.find_courses_by_category(courses, "必修"),
+          "1",
+      ),
+      min_seats=1,
+  )
   ```
 
 ## student_manager.py
