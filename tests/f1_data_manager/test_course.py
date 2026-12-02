@@ -7,14 +7,28 @@ from f1_data_manager.course_manager import add_course, create_course, find_cours
 
 def test_update_course_success(seed_data, make_course_sample):
     new_course: Course = make_course_sample(code="CS001", name="test")
-
-    with pytest.raises(DuplicateIdError):
-        add_course(seed_data.courses, new_course)
-
-    update_course(seed_data.courses, new_course)
+    update_course(seed_data.courses, new_course.code, new_course)
 
     assert seed_data.courses[new_course.code] == new_course
     assert seed_data.courses[new_course.code].name == new_course.name
+
+def test_update_course_none(make_course_sample):
+    courses: dict[str, Course] = {}
+    new_course: Course = make_course_sample()
+
+    with pytest.raises(NotFoundError):
+        update_course(courses, new_course.code, new_course)
+
+def test_update_course_change_code(make_course_sample):
+    old_code = "test001"
+    new_code = "test002"
+    old_course = make_course_sample(code=old_code)
+    new_course = make_course_sample(code=new_code)
+    courses: dict[str, Course] = {old_code: old_course}
+    update_course(courses, old_code, new_course)
+
+    assert courses.get(old_code) is None
+    assert courses[new_code] == new_course
 
 """find_course"""
 
