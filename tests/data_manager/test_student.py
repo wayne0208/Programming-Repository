@@ -139,9 +139,9 @@ def test_find_student_by_id_not_found(seed_data) -> None:
 """replace_student"""
 
 
-def test_replace_student_same_id_success(seed_data, make_student_sample) -> None:
+def test_replace_student_success(seed_data, make_student_sample) -> None:
     new_student = make_student_sample(student_id="1150101", name="更新姓名")
-    student_manager.replace_student(seed_data.students, "1150101", new_student)
+    student_manager.replace_student(seed_data.students, new_student)
 
     assert seed_data.students["1150101"] == new_student
     assert seed_data.students["1150101"].name == "更新姓名"
@@ -152,35 +152,28 @@ def test_replace_student_not_found(make_student_sample) -> None:
     new_student = make_student_sample(student_id="1150999")
 
     with pytest.raises(NotFoundError):
-        student_manager.replace_student(students, "1150999", new_student)
+        student_manager.replace_student(students, new_student)
     assert students == {}
 
 
-def test_replace_student_change_id_success(make_student_sample) -> None:
-    old_id = "S001"
-    new_id = "S002"
-    old_student = make_student_sample(student_id=old_id)
-    new_student = make_student_sample(student_id=new_id, name="新學號學生")
-    students: dict[str, Student] = {old_id: old_student}
+def test_replace_student_unregistered_id_leaves_dict_unchanged(make_student_sample) -> None:
+    old_student = make_student_sample(student_id="S001", name="原學生")
+    new_student = make_student_sample(student_id="S002", name="未註冊學號")
+    students: dict[str, Student] = {"S001": old_student}
 
-    student_manager.replace_student(students, old_id, new_student)
+    with pytest.raises(NotFoundError):
+        student_manager.replace_student(students, new_student)
 
-    assert old_id not in students
-    assert students[new_id] == new_student
+    assert students == {"S001": old_student}
 
 
-def test_replace_student_colliding_id_leaves_dict_unchanged(make_student_sample) -> None:
-    student1 = make_student_sample(student_id="S001", name="學生一")
-    student2 = make_student_sample(student_id="S002", name="學生二")
-    new_student = make_student_sample(student_id="S002", name="衝突學生")
-    students: dict[str, Student] = {"S001": student1, "S002": student2}
+def test_replace_student_rejects_three_arguments(make_student_sample) -> None:
+    old_student = make_student_sample(student_id="S001")
+    new_student = make_student_sample(student_id="S001", name="更新姓名")
+    students: dict[str, Student] = {"S001": old_student}
 
-    with pytest.raises(DuplicateIdError):
-        student_manager.replace_student(students, "S001", new_student)
-
-    assert list(students.keys()) == ["S001", "S002"]
-    assert students["S001"] == student1
-    assert students["S002"] == student2
+    with pytest.raises(TypeError):
+        student_manager.replace_student(students, "S001", new_student)  # type: ignore[call-arg]
 
 
 """delete_student"""
