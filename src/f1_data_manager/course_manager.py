@@ -1,4 +1,4 @@
-from datamodel import Course, DuplicateIdError
+from datamodel import Course, DuplicateIdError, NotFoundError
 
 
 def add_course(
@@ -6,7 +6,7 @@ def add_course(
     course: Course
 ) -> None:
     if course.code in course_list:
-        raise DuplicateIdError(f"課程 {course.code} 已經在課程清單內")
+        raise DuplicateIdError(f"課程 {course.code} 已經在課程清單內；")
     course_list[course.code] = course
 
 def create_course(
@@ -36,5 +36,7 @@ def find_course_by_code(
     course_list: dict[str, Course],
     course_code: str
 ) -> Course:
-    return course_list.get(course_code)
+    if course_code not in course_list:
+        raise NotFoundError(f"課程編號 {course_code} 不在課程清單內；")
+    return course_list[course_code]
 
