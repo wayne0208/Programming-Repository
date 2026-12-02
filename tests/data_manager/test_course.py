@@ -204,3 +204,275 @@ def test_add_course_twice_same_new_code(make_course_sample):
     course_manager.add_course(courses, c1)
     with pytest.raises(DuplicateIdError):
         course_manager.add_course(courses, c2)
+
+
+"""find_courses_by_teacher"""
+
+
+def test_find_courses_by_teacher_seed_and_custom(seed_data, make_course_sample):
+    seed_result = course_manager.find_courses_by_teacher(seed_data.courses, "郭大爺")
+    assert list(seed_result.keys()) == ["CS001"]
+
+    c1 = make_course_sample(code="C1", teacher="王老師")
+    c2 = make_course_sample(code="C2", teacher="李老師")
+    c3 = make_course_sample(code="C3", teacher="王老師")
+    c4 = make_course_sample(code="C4", teacher="王老師 ")
+    courses = {"C1": c1, "C2": c2, "C3": c3, "C4": c4}
+
+    result = course_manager.find_courses_by_teacher(courses, "王老師")
+    assert list(result.keys()) == ["C1", "C3"]
+    assert result == {"C1": c1, "C3": c3}
+
+
+def test_find_courses_by_teacher_empty_match(seed_data):
+    assert course_manager.find_courses_by_teacher(seed_data.courses, "不存在的老師") == {}
+    assert course_manager.find_courses_by_teacher({}, "王老師") == {}
+
+
+def test_find_courses_by_teacher_returns_isolated_dict(make_course_sample):
+    c1 = make_course_sample(code="C1", teacher="王老師")
+    courses = {"C1": c1}
+
+    result = course_manager.find_courses_by_teacher(courses, "王老師")
+    assert result is not courses
+    result.pop("C1")
+    result["NEW"] = make_course_sample(code="NEW")
+
+    assert list(courses.keys()) == ["C1"]
+
+
+@pytest.mark.parametrize(
+    "invalid_teacher",
+    [
+        pytest.param("", id="empty_string"),
+        pytest.param("   ", id="whitespace_only"),
+        pytest.param(None, id="none"),
+        pytest.param(123, id="non_string_int"),
+    ],
+)
+def test_find_courses_by_teacher_invalid_raises_validation_error(seed_data, invalid_teacher):
+    with pytest.raises(ValidationError):
+        course_manager.find_courses_by_teacher(seed_data.courses, invalid_teacher)
+
+
+"""find_courses_by_day"""
+
+
+def test_find_courses_by_day_seed_and_multislot(seed_data, make_course_sample):
+    seed_result = course_manager.find_courses_by_day(seed_data.courses, "2")
+    assert list(seed_result.keys()) == ["CS001", "CS002", "CS006", "CS007", "CS015"]
+
+    c1 = make_course_sample(code="C1", slots=["1-1", "3-2", "5-3"])
+    c2 = make_course_sample(code="C2", slots=["2-1", "2-2"])
+    c3 = make_course_sample(code="C3", slots=["3-1", "3-2"])
+    courses = {"C1": c1, "C2": c2, "C3": c3}
+
+    result = course_manager.find_courses_by_day(courses, "3")
+    assert list(result.keys()) == ["C1", "C3"]
+    assert result == {"C1": c1, "C3": c3}
+
+
+def test_find_courses_by_day_empty_match(seed_data):
+    assert course_manager.find_courses_by_day(seed_data.courses, "7") == {}
+    assert course_manager.find_courses_by_day({}, "1") == {}
+
+
+def test_find_courses_by_day_returns_isolated_dict(make_course_sample):
+    c1 = make_course_sample(code="C1", slots=["1-1", "1-2"])
+    courses = {"C1": c1}
+
+    result = course_manager.find_courses_by_day(courses, "1")
+    assert result is not courses
+    result.clear()
+
+    assert list(courses.keys()) == ["C1"]
+
+
+@pytest.mark.parametrize(
+    "invalid_day",
+    [
+        pytest.param("", id="empty_string"),
+        pytest.param("   ", id="whitespace_only"),
+        pytest.param("8", id="out_of_range_day"),
+        pytest.param("12", id="multi_char_substring_of_days"),
+        pytest.param("Mon", id="non_numeric_day_name"),
+        pytest.param(None, id="none"),
+        pytest.param(1, id="non_string_int"),
+    ],
+)
+def test_find_courses_by_day_invalid_raises_validation_error(seed_data, invalid_day):
+    with pytest.raises(ValidationError):
+        course_manager.find_courses_by_day(seed_data.courses, invalid_day)
+
+
+"""find_courses_by_category"""
+
+
+def test_find_courses_by_category_seed_and_custom(seed_data, make_course_sample):
+    required = course_manager.find_courses_by_category(seed_data.courses, "必修")
+    assert list(required.keys()) == [
+        "CS001",
+        "CS003",
+        "CS004",
+        "CS005",
+        "CS006",
+        "CS007",
+        "CS008",
+        "CS013",
+        "CS014",
+    ]
+
+    elective = course_manager.find_courses_by_category(seed_data.courses, "選修")
+    assert list(elective.keys()) == [
+        "CS002",
+        "CS009",
+        "CS010",
+        "CS011",
+        "CS012",
+        "CS015",
+        "CS016",
+        "CS017",
+        "CS018",
+        "CS019",
+        "CS020",
+    ]
+
+    c1 = make_course_sample(code="C1", category="必修")
+    c2 = make_course_sample(code="C2", category="選修")
+    c3 = make_course_sample(code="C3", category="必修")
+    courses = {"C1": c1, "C2": c2, "C3": c3}
+    assert list(course_manager.find_courses_by_category(courses, "必修").keys()) == ["C1", "C3"]
+
+
+def test_find_courses_by_category_empty_match(make_course_sample):
+    c1 = make_course_sample(code="C1", category="必修")
+    assert course_manager.find_courses_by_category({"C1": c1}, "選修") == {}
+    assert course_manager.find_courses_by_category({}, "必修") == {}
+
+
+def test_find_courses_by_category_returns_isolated_dict(make_course_sample):
+    c1 = make_course_sample(code="C1", category="選修")
+    courses = {"C1": c1}
+
+    result = course_manager.find_courses_by_category(courses, "選修")
+    assert result is not courses
+    result.pop("C1")
+
+    assert list(courses.keys()) == ["C1"]
+
+
+@pytest.mark.parametrize(
+    "invalid_category",
+    [
+        pytest.param("", id="empty_string"),
+        pytest.param("   ", id="whitespace_only"),
+        pytest.param("通識", id="unknown_category"),
+        pytest.param("必選", id="partial_or_mixed_category"),
+        pytest.param(None, id="none"),
+        pytest.param(123, id="non_string_int"),
+    ],
+)
+def test_find_courses_by_category_invalid_raises_validation_error(seed_data, invalid_category):
+    with pytest.raises(ValidationError):
+        course_manager.find_courses_by_category(seed_data.courses, invalid_category)
+
+
+"""find_courses_by_remaining_seats & chaining"""
+
+
+def test_find_courses_by_remaining_seats_default_and_boundaries(seed_data, make_course_sample):
+    seed_default = course_manager.find_courses_by_remaining_seats(seed_data.courses)
+    assert "CS006" in seed_default  # 45 - 44 == 1
+    assert "CS011" not in seed_default  # 30 - 30 == 0
+    assert "CS014" not in seed_default  # 50 - 50 == 0
+    assert len(seed_default) == len(seed_data.courses) - 2
+
+    c_over = make_course_sample(code="C_OVER", capacity=10, enrolled=12)  # -2
+    c_full = make_course_sample(code="C_FULL", capacity=10, enrolled=10)  # 0
+    c_exact = make_course_sample(code="C_EXACT", capacity=10, enrolled=7)  # 3
+    c_more = make_course_sample(code="C_MORE", capacity=10, enrolled=2)  # 8
+    courses = {
+        "C_OVER": c_over,
+        "C_FULL": c_full,
+        "C_EXACT": c_exact,
+        "C_MORE": c_more,
+    }
+
+    assert list(course_manager.find_courses_by_remaining_seats(courses).keys()) == ["C_EXACT", "C_MORE"]
+    assert list(course_manager.find_courses_by_remaining_seats(courses, min_seats=0).keys()) == [
+        "C_FULL",
+        "C_EXACT",
+        "C_MORE",
+    ]
+    assert list(course_manager.find_courses_by_remaining_seats(courses, min_seats=3).keys()) == [
+        "C_EXACT",
+        "C_MORE",
+    ]
+    assert list(course_manager.find_courses_by_remaining_seats(courses, min_seats=8).keys()) == ["C_MORE"]
+
+
+def test_find_courses_by_remaining_seats_empty_match(make_course_sample):
+    c_full = make_course_sample(code="C_FULL", capacity=10, enrolled=10)
+    assert course_manager.find_courses_by_remaining_seats({"C_FULL": c_full}) == {}
+    assert course_manager.find_courses_by_remaining_seats({}, min_seats=0) == {}
+
+
+def test_find_courses_by_remaining_seats_returns_isolated_dict(make_course_sample):
+    c1 = make_course_sample(code="C1", capacity=10, enrolled=5)
+    courses = {"C1": c1}
+
+    result = course_manager.find_courses_by_remaining_seats(courses)
+    assert result is not courses
+    result["C2"] = make_course_sample(code="C2")
+
+    assert list(courses.keys()) == ["C1"]
+
+
+def test_find_courses_chaining_queries(seed_data, make_course_sample):
+    chained_seed = course_manager.find_courses_by_remaining_seats(
+        course_manager.find_courses_by_day(
+            course_manager.find_courses_by_category(seed_data.courses, "必修"),
+            "5",
+        ),
+        min_seats=5,
+    )
+    assert list(chained_seed.keys()) == ["CS008", "CS013"]
+
+    c1 = make_course_sample(
+        code="C1", teacher="林老師", category="選修", slots=["2-1", "4-2"], capacity=20, enrolled=15
+    )
+    c2 = make_course_sample(code="C2", teacher="林老師", category="選修", slots=["2-3"], capacity=20, enrolled=20)
+    c3 = make_course_sample(code="C3", teacher="陳老師", category="選修", slots=["2-4"], capacity=20, enrolled=10)
+    c4 = make_course_sample(code="C4", teacher="林老師", category="必修", slots=["2-5"], capacity=20, enrolled=10)
+    courses = {"C1": c1, "C2": c2, "C3": c3, "C4": c4}
+
+    chained_custom = course_manager.find_courses_by_remaining_seats(
+        course_manager.find_courses_by_category(
+            course_manager.find_courses_by_day(
+                course_manager.find_courses_by_teacher(courses, "林老師"),
+                "2",
+            ),
+            "選修",
+        )
+    )
+    assert list(chained_custom.keys()) == ["C1"]
+
+
+@pytest.mark.parametrize(
+    "invalid_min_seats",
+    [
+        pytest.param(-1, id="negative_int"),
+        pytest.param(True, id="bool_true"),
+        pytest.param(False, id="bool_false"),
+        pytest.param("1", id="string_digit"),
+        pytest.param(1.5, id="float"),
+        pytest.param(None, id="none"),
+    ],
+)
+def test_find_courses_by_remaining_seats_invalid_raises_validation_error(seed_data, invalid_min_seats):
+    with pytest.raises(ValidationError):
+        course_manager.find_courses_by_remaining_seats(seed_data.courses, invalid_min_seats)
+
+
+
+
