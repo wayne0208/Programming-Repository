@@ -1,44 +1,49 @@
 import pytest
 
-from data_manager.course_manager import add_course, create_course, delete_course, find_course_by_code, replace_course
+from data_manager import course_manager
 from datamodel import Course, DuplicateIdError, NotFoundError, ValidationError
 
 """delete_course"""
 
+
 def test_delete_course_success(seed_data):
-    delete_course(seed_data.courses, "CS001")
+    course_manager.delete_course(seed_data.courses, "CS001")
 
     assert seed_data.courses.get("CS001") is None
 
+
 def test_delete_course_none(seed_data):
     with pytest.raises(NotFoundError):
-        delete_course(seed_data.courses, "test000")
+        course_manager.delete_course(seed_data.courses, "test000")
+
 
 def test_delete_course_keep_delete(seed_data):
-    delete_course(seed_data.courses, "CS001")
+    course_manager.delete_course(seed_data.courses, "CS001")
 
     assert seed_data.courses.get("CS001") is None
     for _ in range(1000):
         with pytest.raises(NotFoundError):
-            delete_course(seed_data.courses, "CS001")
-
+            course_manager.delete_course(seed_data.courses, "CS001")
 
 
 """replace_course"""
 
+
 def test_replace_course_success(seed_data, make_course_sample):
     new_course: Course = make_course_sample(code="CS001", name="test")
-    replace_course(seed_data.courses, new_course.code, new_course)
+    course_manager.replace_course(seed_data.courses, new_course.code, new_course)
 
     assert seed_data.courses[new_course.code] == new_course
     assert seed_data.courses[new_course.code].name == new_course.name
+
 
 def test_replace_course_none(make_course_sample):
     courses: dict[str, Course] = {}
     new_course: Course = make_course_sample()
 
     with pytest.raises(NotFoundError):
-        replace_course(courses, new_course.code, new_course)
+        course_manager.replace_course(courses, new_course.code, new_course)
+
 
 def test_replace_course_change_code(make_course_sample):
     old_code = "test001"
@@ -46,10 +51,11 @@ def test_replace_course_change_code(make_course_sample):
     old_course = make_course_sample(code=old_code)
     new_course = make_course_sample(code=new_code)
     courses: dict[str, Course] = {old_code: old_course}
-    replace_course(courses, old_code, new_course)
+    course_manager.replace_course(courses, old_code, new_course)
 
     assert courses.get(old_code) is None
     assert courses[new_code] == new_course
+
 
 def test_replace_course_existing_course(seed_data, make_course_sample):
     course1 = make_course_sample(code="test001")
@@ -58,7 +64,7 @@ def test_replace_course_existing_course(seed_data, make_course_sample):
     courses: dict[str, Course] = {"test001": course1, "test002": course2}
 
     with pytest.raises(DuplicateIdError):
-        replace_course(courses, "test001", new_course)
+        course_manager.replace_course(courses, "test001", new_course)
     assert courses["test001"] == course1
     assert courses["test002"] == course2
     assert courses["test002"] != new_course
@@ -66,25 +72,29 @@ def test_replace_course_existing_course(seed_data, make_course_sample):
 
 """find_course"""
 
+
 def test_find_course_by_code_success(seed_data, make_course_sample):
     target_course = make_course_sample(code="test001")
     test_courses: dict[str, Course] = {}
-    add_course(seed_data.courses, target_course)
-    add_course(test_courses, target_course)
+    course_manager.add_course(seed_data.courses, target_course)
+    course_manager.add_course(test_courses, target_course)
 
-    assert find_course_by_code(seed_data.courses, target_course.code) == target_course
-    assert find_course_by_code(test_courses, target_course.code) == target_course
+    assert course_manager.find_course_by_code(seed_data.courses, target_course.code) == target_course
+    assert course_manager.find_course_by_code(test_courses, target_course.code) == target_course
+
 
 def test_find_course_by_code_none(seed_data, make_course_sample):
     target_course = make_course_sample(code="test001")
 
     with pytest.raises(NotFoundError):
-        find_course_by_code(seed_data.courses, target_course.code)
+        course_manager.find_course_by_code(seed_data.courses, target_course.code)
+
 
 """create_course"""
 
+
 def test_create_course_success():
-    course = create_course(
+    course = course_manager.create_course(
         code="test001",
         name="test",
         credits=3,
@@ -95,11 +105,12 @@ def test_create_course_success():
         room="A101",
         slots=[
             "1-1",
-            "1-2"
-        ]
+            "1-2",
+        ],
     )
     assert isinstance(course, Course)
     assert course.code == "test001"
+
 
 @pytest.mark.parametrize(
     "field_override",
@@ -130,36 +141,38 @@ def test_create_course_each_field_invalid(field_override):
     valid_args.update(field_override)
 
     with pytest.raises(ValidationError):
-        create_course(**valid_args)
+        course_manager.create_course(**valid_args)
+
 
 """add_course"""
 
+
 def test_add_course_success(seed_data, make_course_sample):
     new_course = make_course_sample()
-    add_course(seed_data.courses, new_course)
+    course_manager.add_course(seed_data.courses, new_course)
 
     assert "test001" in seed_data.courses
     assert seed_data.courses["test001"] == new_course
+
 
 def test_add_course_duplicate(seed_data, make_course_sample):
     dup_course = make_course_sample(code="CS001")
 
     with pytest.raises(DuplicateIdError):
-        add_course(seed_data.courses, dup_course)
+        course_manager.add_course(seed_data.courses, dup_course)
+
 
 def test_add_course_moretime(seed_data, make_course_sample):
     init_count = len(seed_data.courses)
     total_add = 1000
-    courses = [
-        make_course_sample(code=f"test00{i}")
-        for i in range(total_add)
-    ]
+    courses = [make_course_sample(code=f"test00{i}") for i in range(total_add)]
     for course in courses:
-        add_course(seed_data.courses, course)
+        course_manager.add_course(seed_data.courses, course)
 
     assert len(seed_data.courses) == init_count + total_add
     for course in courses:
         assert seed_data.courses[course.code] == course
+
 
 def test_add_course_duplicate_does_not_overwrite(seed_data, make_course_sample):
     original_course = seed_data.courses["CS001"]
@@ -167,25 +180,27 @@ def test_add_course_duplicate_does_not_overwrite(seed_data, make_course_sample):
     dup_course = make_course_sample(code="CS001", name="被竄改的課名")
 
     with pytest.raises(DuplicateIdError):
-        add_course(seed_data.courses, dup_course)
+        course_manager.add_course(seed_data.courses, dup_course)
 
     assert len(seed_data.courses) == init_count
     assert seed_data.courses["CS001"] == original_course
+
 
 def test_add_course_to_empty_dict(make_course_sample):
     courses: dict[str, Course] = {}
     new_course = make_course_sample(code="NEW001")
 
-    add_course(courses, new_course)
+    course_manager.add_course(courses, new_course)
 
     assert len(courses) == 1
     assert courses["NEW001"] == new_course
+
 
 def test_add_course_twice_same_new_code(make_course_sample):
     courses: dict[str, Course] = {}
     c1 = make_course_sample(code="NEW001", name="第一次")
     c2 = make_course_sample(code="NEW001", name="第二次")
 
-    add_course(courses, c1)
+    course_manager.add_course(courses, c1)
     with pytest.raises(DuplicateIdError):
-        add_course(courses, c2)
+        course_manager.add_course(courses, c2)

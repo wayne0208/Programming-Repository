@@ -68,7 +68,7 @@ from data_manager import course_manager, student_manager
       capacity=60,
       enrolled=0,
       room="E101",
-      slots=["Mon 1", "Mon 2"]
+      slots=["1-1", "1-2"]
   )
   ```
 
