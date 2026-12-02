@@ -1,7 +1,20 @@
 import pytest
 
 from datamodel import Course, DuplicateIdError, NotFoundError, ValidationError
-from f1_data_manager.course_manager import add_course, create_course, find_course_by_code
+from f1_data_manager.course_manager import add_course, create_course, find_course_by_code, update_course
+
+"""update_course"""
+
+def test_update_course_success(seed_data, make_course_sample):
+    new_course: Course = make_course_sample(code="CS001", name="test")
+
+    with pytest.raises(DuplicateIdError):
+        add_course(seed_data.courses, new_course)
+
+    update_course(seed_data.courses, new_course)
+
+    assert seed_data.courses[new_course.code] == new_course
+    assert seed_data.courses[new_course.code].name == new_course.name
 
 """find_course"""
 

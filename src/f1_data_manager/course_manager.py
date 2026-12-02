@@ -40,3 +40,8 @@ def find_course_by_code(
         raise NotFoundError(f"課程編號 {course_code} 不在課程清單內；")
     return course_list[course_code]
 
+def update_course(
+    course_list: dict[str, Course],
+    new_course: Course
+) -> None:
+    course_list[new_course.code] = new_course
