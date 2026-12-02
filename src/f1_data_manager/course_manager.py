@@ -59,6 +59,8 @@ def delete_course(
         course_list: dict[str, Course],
         course_code: str
 ) -> None:
+    if course_code not in course_list:
+        raise NotFoundError(f"課程編號 {course_code} 不在課程清單內；")
     course_list.pop(course_code)
 
 

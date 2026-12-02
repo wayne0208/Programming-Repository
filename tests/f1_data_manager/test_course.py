@@ -10,6 +10,19 @@ def test_delete_course_success(seed_data):
 
     assert seed_data.courses.get("CS001") is None
 
+def test_delete_course_none(seed_data):
+    with pytest.raises(NotFoundError):
+        delete_course(seed_data.courses, "test000")
+
+def test_delete_course_keep_delete(seed_data):
+    delete_course(seed_data.courses, "CS001")
+
+    assert seed_data.courses.get("CS001") is None
+    for _ in range(1000):
+        with pytest.raises(NotFoundError):
+            delete_course(seed_data.courses, "CS001")
+
+
 
 """replace_course"""
 
