@@ -202,3 +202,186 @@ from data_manager import course_manager, student_manager
   ```
 
 ## student_manager.py
+
+### 1. `create_student`
+
+建立並回傳一個新的 `Student` 實體。
+
+- **函式簽名**：
+
+  ```python
+  def create_student(
+      student_id: str,
+      name: str,
+      department: str,
+      credit_limit: int,
+      enrolled_courses: list[str],
+      enrolled_activities: list[str],
+  ) -> Student
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `student_id` | `str` | 學號（唯一識別碼，不可為空或空白） |
+  | `name` | `str` | 學生姓名（不可為空或空白） |
+  | `department` | `str` | 所屬系所／班級（不可為空或空白） |
+  | `credit_limit` | `int` | 學分上限（須為大於 0 的整數，不可為 `bool`） |
+  | `enrolled_courses` | `list[str]` | 已選課程代號清單（元素須為非空且不重複的字串） |
+  | `enrolled_activities` | `list[str]` | 已報名活動代號清單（元素須為非空且不重複的字串） |
+
+- **回傳值**：`Student` — 新建立且通過驗證的學生物件。
+- **拋出例外**：
+  - `ValidationError`：當任一欄位缺漏、型別不符（含列表欄位傳入 `None`）或格式不合法時由 `Student` 模型拋出。
+- **使用範例**：
+
+  ```python
+  from data_manager import student_manager
+  from datamodel import Student
+
+  student = student_manager.create_student(
+      student_id="1150101",
+      name="王曉明",
+      department="資工一",
+      credit_limit=25,
+      enrolled_courses=["CS001"],
+      enrolled_activities=[],
+  )
+  ```
+
+---
+
+### 2. `add_student`
+
+將一筆 `Student` 物件加入至學生清單字典中（以 `student.student_id` 作為鍵值）。
+
+- **函式簽名**：
+
+  ```python
+  def add_student(
+      student_list: dict[str, Student],
+      student: Student,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `student_list` | `dict[str, Student]` | 儲存學生的字典（以學號為 key） |
+  | `student` | `Student` | 欲新增的學生物件 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `DuplicateIdError`：當 `student.student_id` 已存在於 `student_list` 中時拋出（不覆寫既有資料）。
+- **使用範例**：
+
+  ```python
+  students: dict[str, Student] = {}
+  student_manager.add_student(students, student)
+  ```
+
+---
+
+### 3. `find_student_by_id`
+
+依據學號從學生清單中查詢對應的 `Student` 物件。
+
+- **函式簽名**：
+
+  ```python
+  def find_student_by_id(
+      student_list: dict[str, Student],
+      student_id: str,
+  ) -> Student
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `student_list` | `dict[str, Student]` | 儲存學生的字典 |
+  | `student_id` | `str` | 欲查詢的學號 |
+
+- **回傳值**：`Student` — 符合該學號的學生物件。
+- **拋出例外**：
+  - `NotFoundError`：當 `student_id` 不存在於 `student_list` 中時拋出。
+- **使用範例**：
+
+  ```python
+  target = student_manager.find_student_by_id(students, "1150101")
+  ```
+
+---
+
+### 4. `replace_student`
+
+以新的 `Student` 物件整筆替換學生清單中的既有學生（支援同時變更學號）。
+
+- **函式簽名**：
+
+  ```python
+  def replace_student(
+      student_list: dict[str, Student],
+      student_id: str,
+      new_student: Student,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `student_list` | `dict[str, Student]` | 儲存學生的字典 |
+  | `student_id` | `str` | 欲被替換的原始學號 |
+  | `new_student` | `Student` | 用於覆蓋的新學生物件 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當原始 `student_id` 不存在於 `student_list` 中時拋出（原字典不變）。
+  - `DuplicateIdError`：當變更學號（`new_student.student_id != student_id`），且新學號已存在於 `student_list` 中時拋出（原字典不變）。
+- **使用範例**：
+
+  ```python
+  updated_student = student_manager.create_student(
+      student_id="1150102",
+      name="王大明",
+      department="資工二",
+      credit_limit=28,
+      enrolled_courses=["CS001", "CS002"],
+      enrolled_activities=["ACT001"],
+  )
+  student_manager.replace_student(students, "1150101", updated_student)
+  ```
+
+---
+
+### 5. `delete_student`
+
+依據學號從學生清單中移除指定學生。
+
+- **函式簽名**：
+
+  ```python
+  def delete_student(
+      student_list: dict[str, Student],
+      student_id: str,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `student_list` | `dict[str, Student]` | 儲存學生的字典 |
+  | `student_id` | `str` | 欲刪除的學號 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `student_id` 不存在於 `student_list` 中時拋出。
+- **使用範例**：
+
+  ```python
+  student_manager.delete_student(students, "1150102")
+  ```
