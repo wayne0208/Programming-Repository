@@ -44,18 +44,11 @@ def find_student_by_id(
 
 def replace_student(
     student_list: dict[str, Student],
-    student_id: str,
     new_student: Student,
 ) -> None:
-    """以新的 Student 物件整筆替換學生字典中的既有學生（支援同時變更學號）。"""
-    if student_id not in student_list:
-        raise NotFoundError(f"學號 {student_id} 不在學生清單內；")
-    if new_student.student_id != student_id and new_student.student_id in student_list:
-        raise DuplicateIdError(
-            f"即將把學生原學號為 {student_id} 的學號改為 {new_student.student_id}，"
-            f"但 {new_student.student_id} 已經在學生清單內；"
-        )
-    student_list.pop(student_id)
+    """以新的 Student 物件就地替換學生字典中的既有學生（學號不可變更）。"""
+    if new_student.student_id not in student_list:
+        raise NotFoundError(f"學號 {new_student.student_id} 不在學生清單內；")
     student_list[new_student.student_id] = new_student
 
 
