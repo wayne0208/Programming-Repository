@@ -31,3 +31,10 @@ def create_course(
         room=room,
         slots=slots
     )
+
+def find_course_by_code(
+    course_list: dict[str, Course],
+    course_code: str
+) -> Course:
+    return course_list.get(course_code)
+
