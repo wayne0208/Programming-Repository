@@ -16,7 +16,14 @@
 12. 第 8 週以前之測試以功能驗證及自動化測試為主；自第 10 週起，新增核心功能須進一步採 TDD 方式進行開發。
 
 - Use case model 簡介教學：<https://youtu.be/2Fm3FRJqsCk>
-- TDD 簡介教學：`https://`
+- TDD 講義連結：
+<https://drive.google.com/file/d/15kqWRJGwZRe_GvuS_FqN73a0k_94A1cy/view?usp=sharing>
+- TDD 講義影音教學影片：
+<https://youtu.be/CfmCNYWicd0>
+<https://youtu.be/bj5qq7hy9XM>
+<https://youtu.be/1G16wFiUAy4>
+<https://youtu.be/ayLzX1mLJIM>
+<https://youtu.be/ygHI7wp4t8c>
 
 ---
 
