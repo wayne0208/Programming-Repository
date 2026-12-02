@@ -1,7 +1,15 @@
 import pytest
 
 from datamodel import Course, DuplicateIdError, NotFoundError, ValidationError
-from f1_data_manager.course_manager import add_course, create_course, find_course_by_code, replace_course
+from f1_data_manager.course_manager import add_course, create_course, delete_course, find_course_by_code, replace_course
+
+"""delete_course"""
+
+def test_delete_course_success(seed_data):
+    delete_course(seed_data.courses, "CS001")
+
+    assert seed_data.courses.get("CS001") is None
+
 
 """replace_course"""
 

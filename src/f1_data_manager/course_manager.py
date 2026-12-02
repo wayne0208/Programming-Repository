@@ -55,4 +55,10 @@ def replace_course(
     course_list.pop(course_code)
     course_list[new_course.code] = new_course
 
+def delete_course(
+        course_list: dict[str, Course],
+        course_code: str
+) -> None:
+    course_list.pop(course_code)
+
 
