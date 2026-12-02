@@ -1,34 +1,47 @@
 import pytest
 
 from datamodel import Course, DuplicateIdError, NotFoundError, ValidationError
-from f1_data_manager.course_manager import add_course, create_course, find_course_by_code, update_course
+from f1_data_manager.course_manager import add_course, create_course, find_course_by_code, replace_course
 
-"""update_course"""
+"""replace_course"""
 
-def test_update_course_success(seed_data, make_course_sample):
+def test_replace_course_success(seed_data, make_course_sample):
     new_course: Course = make_course_sample(code="CS001", name="test")
-    update_course(seed_data.courses, new_course.code, new_course)
+    replace_course(seed_data.courses, new_course.code, new_course)
 
     assert seed_data.courses[new_course.code] == new_course
     assert seed_data.courses[new_course.code].name == new_course.name
 
-def test_update_course_none(make_course_sample):
+def test_replace_course_none(make_course_sample):
     courses: dict[str, Course] = {}
     new_course: Course = make_course_sample()
 
     with pytest.raises(NotFoundError):
-        update_course(courses, new_course.code, new_course)
+        replace_course(courses, new_course.code, new_course)
 
-def test_update_course_change_code(make_course_sample):
+def test_replace_course_change_code(make_course_sample):
     old_code = "test001"
     new_code = "test002"
     old_course = make_course_sample(code=old_code)
     new_course = make_course_sample(code=new_code)
     courses: dict[str, Course] = {old_code: old_course}
-    update_course(courses, old_code, new_course)
+    replace_course(courses, old_code, new_course)
 
     assert courses.get(old_code) is None
     assert courses[new_code] == new_course
+
+def test_replace_course_existing_course(seed_data, make_course_sample):
+    course1 = make_course_sample(code="test001")
+    course2 = make_course_sample(code="test002")
+    new_course = make_course_sample(code="test002", name="diff")
+    courses: dict[str, Course] = {"test001": course1, "test002": course2}
+
+    with pytest.raises(DuplicateIdError):
+        replace_course(courses, "test001", new_course)
+    assert courses["test001"] == course1
+    assert courses["test002"] == course2
+    assert courses["test002"] != new_course
+
 
 """find_course"""
 
