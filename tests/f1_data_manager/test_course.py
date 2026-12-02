@@ -1,7 +1,7 @@
 import pytest
 
+from data_manager.course_manager import add_course, create_course, delete_course, find_course_by_code, replace_course
 from datamodel import Course, DuplicateIdError, NotFoundError, ValidationError
-from f1_data_manager.course_manager import add_course, create_course, delete_course, find_course_by_code, replace_course
 
 """delete_course"""
 

@@ -14,7 +14,7 @@
 使用以下方式導入：
 
 ```python
-from f1_data_model import course_manager, student_manager
+from data_manager import course_manager, student_manager
 ```
 
 詳細的函式介紹參考以下內容
