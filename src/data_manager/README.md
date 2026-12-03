@@ -60,7 +60,10 @@ from data_manager import course_manager, student_manager
 - **使用範例**：
 
   ```python
-  course = create_course(
+  from data_manager import course_manager
+  from datamodel import Course
+
+  course = course_manager.create_course(
       code="CS101",
       name="計算機概論",
       credits=3,
@@ -69,7 +72,7 @@ from data_manager import course_manager, student_manager
       capacity=60,
       enrolled=0,
       room="E101",
-      slots=["1-1", "1-2"]
+      slots=["1-1", "1-2"],
   )
   ```
 
@@ -102,7 +105,7 @@ from data_manager import course_manager, student_manager
 
   ```python
   courses: dict[str, Course] = {}
-  add_course(courses, course)
+  course_manager.add_course(courses, course)
   ```
 
 ---
@@ -133,22 +136,21 @@ from data_manager import course_manager, student_manager
 - **使用範例**：
 
   ```python
-  target = find_course_by_code(courses, "CS101")
+  target = course_manager.find_course_by_code(courses, "CS101")
   ```
 
 ---
 
 ### 4. `replace_course`
 
-以新的 `Course` 物件整筆替換課程清單中的既有課程（支援同時變更課程編號）。
+以新的 `Course` 物件就地替換課程清單中的既有課程（**主鍵 `code` 不可變更**）。若需變更課程編號，請依序呼叫 `delete_course` 與 `add_course`。
 
 - **函式簽名**：
 
   ```python
   def replace_course(
       course_list: dict[str, Course],
-      course_code: str,
-      new_course: Course
+      new_course: Course,
   ) -> None
   ```
 
@@ -157,18 +159,26 @@ from data_manager import course_manager, student_manager
   | 參數名稱 | 型別 | 說明 |
   | :--- | :--- | :--- |
   | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
-  | `course_code` | `str` | 欲被替換的原始課程編號 |
-  | `new_course` | `Course` | 用於覆蓋的新課程物件 |
+  | `new_course` | `Course` | 用於覆蓋的新課程物件（以 `new_course.code` 對應既有課程；不可藉此函式變更主鍵） |
 
 - **回傳值**：`None`
 - **拋出例外**：
-  - `NotFoundError`：當原始 `course_code` 不存在於 `course_list` 中時拋出。
-  - `DuplicateIdError`：當變更課程編號（`new_course.code != course_code`），且新編號已存在於 `course_list` 中時拋出。
+  - `NotFoundError`：當 `new_course.code` 不存在於 `course_list` 中時拋出（原字典保持不變）。
 - **使用範例**：
 
   ```python
-  updated_course = create_course(..., code="CS102", name="計算機概論（進階）")
-  replace_course(courses, "CS101", updated_course)
+  updated_course = course_manager.create_course(
+      code="CS101",
+      name="計算機概論（進階）",
+      credits=3,
+      category="必修",
+      teacher="王大明",
+      capacity=60,
+      enrolled=0,
+      room="E101",
+      slots=["1-1", "1-2"],
+  )
+  course_manager.replace_course(courses, updated_course)
   ```
 
 ---
@@ -199,22 +209,22 @@ from data_manager import course_manager, student_manager
 - **使用範例**：
 
   ```python
-  delete_course(courses, "CS102")
+  course_manager.delete_course(courses, "CS101")
   ```
 
 ---
 
 ### 6. `find_courses_by_teacher`
 
-依據授課教師姓名精確篩選課程，回傳保留原字典順序的新課程字典（支援與其他查詢函式鏈式串接）。
+依據授課教師姓名精確篩選課程，依 `course_list` 插入順序回傳符合條件的課程編號清單 `list[str]`（每次呼叫皆回傳全新串列）。
 
 - **函式簽名**：
 
   ```python
   def find_courses_by_teacher(
       course_list: dict[str, Course],
-      teacher: str
-  ) -> dict[str, Course]
+      teacher: str,
+  ) -> list[str]
   ```
 
 - **參數說明**：
@@ -224,28 +234,28 @@ from data_manager import course_manager, student_manager
   | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
   | `teacher` | `str` | 欲查詢的授課教師姓名（去掉前後空白後不可為空） |
 
-- **回傳值**：`dict[str, Course]` — 符合教師姓名的課程新字典（查無結果回傳 `{}`）。
+- **回傳值**：`list[str]` — 符合教師姓名的課程編號清單，保留 `course_list` 插入順序（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。需要完整 `Course` 實體時，請透過 `course_manager.find_course_by_code(courses, code)` 或 `courses[code]` 向主字典查詢（單一事實來源）。
 - **拋出例外**：
   - `ValidationError`：當 `teacher` 非 `str` 或去掉前後空白後為空字串時拋出。
 - **使用範例**：
 
   ```python
-  teacher_courses = course_manager.find_courses_by_teacher(courses, "王大明")
+  teacher_codes = course_manager.find_courses_by_teacher(courses, "王大明")
   ```
 
 ---
 
 ### 7. `find_courses_by_day`
 
-依據上課星期篩選課程；只要課程任一上課時段落在指定星期即納入結果，回傳保留原字典順序的新課程字典。
+依據上課星期篩選課程；只要課程任一上課時段落在指定星期即納入結果，依 `course_list` 插入順序回傳符合條件的課程編號清單 `list[str]`（每次呼叫皆回傳全新串列）。
 
 - **函式簽名**：
 
   ```python
   def find_courses_by_day(
       course_list: dict[str, Course],
-      day: str
-  ) -> dict[str, Course]
+      day: str,
+  ) -> list[str]
   ```
 
 - **參數說明**：
@@ -255,28 +265,28 @@ from data_manager import course_manager, student_manager
   | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
   | `day` | `str` | 星期代號，須為 `"1"`～`"7"` 的單一字元（屬於 `datamodel.DAYS`） |
 
-- **回傳值**：`dict[str, Course]` — 該星期有排課的課程新字典（查無結果回傳 `{}`）。
+- **回傳值**：`list[str]` — 該星期有排課的課程編號清單，保留 `course_list` 插入順序（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。需要完整 `Course` 實體時，請透過 `course_manager.find_course_by_code(courses, code)` 或 `courses[code]` 向主字典查詢（單一事實來源）。
 - **拋出例外**：
   - `ValidationError`：當 `day` 非長度為 `1` 且屬於 `DAYS` 的字串時拋出。
 - **使用範例**：
 
   ```python
-  monday_courses = course_manager.find_courses_by_day(courses, "1")
+  monday_codes = course_manager.find_courses_by_day(courses, "1")
   ```
 
 ---
 
 ### 8. `find_courses_by_category`
 
-依據必選修類別精確篩選課程，回傳保留原字典順序的新課程字典。
+依據必選修類別精確篩選課程，依 `course_list` 插入順序回傳符合條件的課程編號清單 `list[str]`（每次呼叫皆回傳全新串列）。
 
 - **函式簽名**：
 
   ```python
   def find_courses_by_category(
       course_list: dict[str, Course],
-      category: str
-  ) -> dict[str, Course]
+      category: str,
+  ) -> list[str]
   ```
 
 - **參數說明**：
@@ -286,28 +296,28 @@ from data_manager import course_manager, student_manager
   | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
   | `category` | `str` | 課程類別，須屬於 `datamodel.COURSE_CATEGORIES`（`"必修"` 或 `"選修"`） |
 
-- **回傳值**：`dict[str, Course]` — 符合類別的課程新字典（查無結果回傳 `{}`）。
+- **回傳值**：`list[str]` — 符合類別的課程編號清單，保留 `course_list` 插入順序（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。需要完整 `Course` 實體時，請透過 `course_manager.find_course_by_code(courses, code)` 或 `courses[code]` 向主字典查詢（單一事實來源）。
 - **拋出例外**：
   - `ValidationError`：當 `category` 非 `str` 或不屬於 `COURSE_CATEGORIES` 時拋出。
 - **使用範例**：
 
   ```python
-  required_courses = course_manager.find_courses_by_category(courses, "必修")
+  required_codes = course_manager.find_courses_by_category(courses, "必修")
   ```
 
 ---
 
 ### 9. `find_courses_by_remaining_seats`
 
-篩選剩餘名額（`capacity - enrolled`）大於等於指定下限的課程，回傳保留原字典順序的新課程字典；可與其他查詢函式直接鏈式串接。
+篩選剩餘名額（`capacity - enrolled`）大於等於指定下限的課程，依 `course_list` 插入順序回傳符合條件的課程編號清單 `list[str]`（每次呼叫皆回傳全新串列）。多條件複合篩選可透過保序代號交集組合，並一律經由 `find_course_by_code(courses, code)` 或 `courses[code]` 讀取最新 `Course` 實體，維持單一事實來源（Single Source of Truth）。
 
 - **函式簽名**：
 
   ```python
   def find_courses_by_remaining_seats(
       course_list: dict[str, Course],
-      min_seats: int = 1
-  ) -> dict[str, Course]
+      min_seats: int = 1,
+  ) -> list[str]
   ```
 
 - **參數說明**：
@@ -317,19 +327,28 @@ from data_manager import course_manager, student_manager
   | `course_list` | `dict[str, Course]` | 儲存課程的字典 |
   | `min_seats` | `int` | 最低剩餘名額下限（預設 `1`，須為非 `bool` 且 `>= 0` 的整數） |
 
-- **回傳值**：`dict[str, Course]` — 剩餘名額滿足下限的課程新字典（查無結果回傳 `{}`）。
+- **回傳值**：`list[str]` — 剩餘名額滿足下限的課程編號清單，保留 `course_list` 插入順序（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。
 - **拋出例外**：
   - `ValidationError`：當 `min_seats` 為負數、非整數或布林值（`True` / `False`）時拋出。
 - **使用範例**：
 
   ```python
-  available_monday_required = course_manager.find_courses_by_remaining_seats(
-      course_manager.find_courses_by_day(
-          course_manager.find_courses_by_category(courses, "必修"),
-          "1",
-      ),
-      min_seats=1,
-  )
+  required_codes = course_manager.find_courses_by_category(courses, "必修")
+  monday_codes = course_manager.find_courses_by_day(courses, "1")
+  available_codes = course_manager.find_courses_by_remaining_seats(courses, min_seats=1)
+
+  # 保序代號交集：取得星期一有課且尚有名額的必修課程編號
+  available_monday_required_codes = [
+      code
+      for code in required_codes
+      if code in set(monday_codes) and code in set(available_codes)
+  ]
+
+  # 單一事實來源查詢：透過 find_course_by_code(courses, code) 或 courses[code] 讀取最新實體
+  available_monday_required = [
+      course_manager.find_course_by_code(courses, code)
+      for code in available_monday_required_codes
+  ]
   ```
 
 ## student_manager.py
@@ -448,14 +467,13 @@ from data_manager import course_manager, student_manager
 
 ### 4. `replace_student`
 
-以新的 `Student` 物件整筆替換學生清單中的既有學生（支援同時變更學號）。
+以新的 `Student` 物件就地替換學生清單中的既有學生（**主鍵 `student_id` 不可變更**）。若需變更學號，請依序呼叫 `delete_student` 與 `add_student`。
 
 - **函式簽名**：
 
   ```python
   def replace_student(
       student_list: dict[str, Student],
-      student_id: str,
       new_student: Student,
   ) -> None
   ```
@@ -465,25 +483,23 @@ from data_manager import course_manager, student_manager
   | 參數名稱 | 型別 | 說明 |
   | :--- | :--- | :--- |
   | `student_list` | `dict[str, Student]` | 儲存學生的字典 |
-  | `student_id` | `str` | 欲被替換的原始學號 |
-  | `new_student` | `Student` | 用於覆蓋的新學生物件 |
+  | `new_student` | `Student` | 用於覆蓋的新學生物件（以 `new_student.student_id` 對應既有學生；不可藉此函式變更主鍵） |
 
 - **回傳值**：`None`
 - **拋出例外**：
-  - `NotFoundError`：當原始 `student_id` 不存在於 `student_list` 中時拋出（原字典不變）。
-  - `DuplicateIdError`：當變更學號（`new_student.student_id != student_id`），且新學號已存在於 `student_list` 中時拋出（原字典不變）。
+  - `NotFoundError`：當 `new_student.student_id` 不存在於 `student_list` 中時拋出（原字典保持不變）。
 - **使用範例**：
 
   ```python
   updated_student = student_manager.create_student(
-      student_id="1150102",
+      student_id="1150101",
       name="王大明",
       department="資工二",
       credit_limit=28,
       enrolled_courses=["CS001", "CS002"],
       enrolled_activities=["ACT001"],
   )
-  student_manager.replace_student(students, "1150101", updated_student)
+  student_manager.replace_student(students, updated_student)
   ```
 
 ---
@@ -514,5 +530,5 @@ from data_manager import course_manager, student_manager
 - **使用範例**：
 
   ```python
-  student_manager.delete_student(students, "1150102")
+  student_manager.delete_student(students, "1150101")
   ```
