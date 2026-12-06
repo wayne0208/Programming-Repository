@@ -1,0 +1,281 @@
+# F7 多條件最佳課表搜尋
+
+---
+
+## 1. 功能概述
+
+在使用者給定的必修課、候選選修課與限制條件下，**搜尋所有可行課表**，依自訂評分函式由高到低排序，回傳前 N 名及每個課表的得分明細。
+
+### 1.1 與其他功能的關係
+
+| 功能 | 關係 |
+| :--- | :--- |
+| F1 | 使用 `datamodel.Course`（`code`、`credits`、`category`、`capacity`、`enrolled`、`slots`）與 `data_manager` 的資料結構 |
+| F5 | 額滿、不可上課時段、衝堂的判斷規則與 F5 一致（`capacity <= enrolled` 視為額滿） |
+| F8 | F8 將以回溯搜尋取代本功能的窮舉列舉，因此**搜尋核心與評分函式必須分離**（見 §8） |
+| F9 | 之後會將校園移動時間納入可行性檢查，本版先不處理 |
+
+### 1.2 設計原則
+
+- 純函式：不呼叫 `input()`、不使用全域變數、不修改傳入的資料。
+- 輸入不合法 → 拋出 `ValidationError`；輸入合法但無可行解 → 正常回傳 `ok=False` 並附原因（與 F5 的 `error` 設計一致）。
+- 輸出順序必須固定（見 §5.3），確保測試可重現。
+
+---
+
+## 2. 輸入規格
+
+函式簽名：
+
+```python
+def search_best_schedules(
+    courses: dict[str, Course],
+    required: list[str],
+    candidates: list[str],
+    min_credits: int,
+    max_credits: int,
+    banned_slots: list[str] | None = None,
+    preferred_courses: list[str] | None = None,
+    weights: dict[str, float] | None = None,
+    top_n: int = 5,
+) -> dict
+```
+
+| 參數 | 型別 | 預設 | 說明 |
+| :--- | :--- | :--- | :--- |
+| `courses` | `dict[str, Course]` | 必填 | 課程資料，key 為課程代號 |
+| `required` | `list[str]` | 必填 | 必修課代號，可為空清單 |
+| `candidates` | `list[str]` | 必填 | 候選選修課代號，可為空清單 |
+| `min_credits` | `int` | 必填 | 總學分下限，`>= 0` |
+| `max_credits` | `int` | 必填 | 總學分上限，`>= min_credits` |
+| `banned_slots` | `list[str] \| None` | `None`（視為 `[]`） | 禁止上課時段，格式 `"<星期>-<節次>"`，如 `"1-1"` |
+| `preferred_courses` | `list[str] \| None` | `None`（視為 `[]`） | 偏好課程代號，用於加分，不是必要條件 |
+| `weights` | `dict[str, float] \| None` | `None`（五項皆為 1） | 偏好權重，key 見 §4.2 |
+| `top_n` | `int` | `5` | 回傳前幾名，`>= 1` |
+
+---
+
+## 3. 必要條件（硬性條件）
+
+任一條件不符的組合即淘汰，不進入評分。
+
+| 編號 | 規則 | 對應 SPEC |
+| :--- | :--- | :--- |
+| H1 | 課表內任兩門課的上課時段不得重疊 | 不得衝堂 |
+| H2 | `required` 內的課程必須全部納入 | 必修課必須全部納入 |
+| H3 | `min_credits <= 總學分 <= max_credits` | 總學分須介於上下限之間 |
+| H4 | 不得包含額滿課程（`capacity <= enrolled`） | 不得選擇額滿課程 |
+| H5 | 課表內任何時段都不得出現在 `banned_slots` | 不得安排在禁止上課時段 |
+
+### 3.1 候選課程的預先排除
+
+在列舉組合之前，先把「單獨就不可能入選」的候選課程排除，並記錄原因於輸出的 `excluded`：
+
+| 原因 | 說明 |
+| :--- | :--- |
+| `額滿` | 違反 H4 |
+| `禁止時段` | 違反 H5 |
+| `與必修課衝堂` | 與任一必修課違反 H1 |
+| `單獨超過學分上限` | 必修學分加上此課即超過 `max_credits` |
+
+### 3.2 必修課本身有問題時
+
+必修課無法被排除，因此只要出現下列情況，直接回傳 `ok=False`、`schedules=[]`，並把原因寫入 `errors`（所有原因一次列出，不在第一個錯誤就停止）：
+
+- 必修課額滿（H4）
+- 必修課落在禁止時段（H5）
+- 必修課之間互相衝堂（H1）
+- 必修課總學分超過 `max_credits`（H3）
+
+---
+
+## 4. 偏好條件與評分函式
+
+### 4.1 子分數定義
+
+設課表的所有上課時段集合為 S，`T = |S|`（總時段數）。每個子分數皆正規化到 0～1，**越高越好**。
+
+| 項目 | key | 定義 | 說明 |
+| :--- | :--- | :--- | :--- |
+| 減少到校天數 | `days` | `S_days = 1 - D / 7` | D 為至少有一個時段的星期數 |
+| 減少空堂 | `gap` | `S_gap = 1 / (1 + G)` | G 為每天「第一節到最後一節之間未被佔用的節數」之和，不含第一節之前與最後一節之後 |
+| 避免早八 | `early` | `S_early = 1 - E / T` | E 為節次為 `1` 的時段數；`T = 0` 時 `S_early = 1` |
+| 集中上課時段 | `concentration` | `S_conc = max(M, A, N) / T` | M、A、N 分別為節次 `1~4`（上午）、`5~9`（下午）、`a~c`（晚上）的時段數；`T = 0` 時 `S_conc = 1` |
+| 偏好課程比例 | `preference` | `S_pref = \|課表 ∩ preferred_courses\| / \|preferred_courses\|` | `preferred_courses` 為空時，此項**不計入**總分 |
+
+空堂計算範例：某天佔用第 5、6、9、a 節，第一節為第 5 節、最後為第 a 節，範圍共 6 節，其中佔用 4 節，所以該天空堂 = 2。
+
+### 4.2 總分公式
+
+```text
+總分 = 100 × ( Σ wᵢ × Sᵢ ) / ( Σ wᵢ )
+```
+
+- 加總只包含「有效項目」：五項中權重 > 0 者；`preferred_courses` 為空時 `preference` 視為無效。
+- 預設權重：`days = concentration = gap = early = preference = 1`。
+- 總分範圍 0～100，輸出時四捨五入到小數第 2 位；**排序使用未四捨五入前的值（取到小數第 6 位比較）**。
+
+### 4.3 權重如何影響推薦結果（SPEC 第 4 點）
+
+| 調高的權重 | 結果傾向 | 代價 |
+| :--- | :--- | :--- |
+| `days` | 課集中在較少的天數 | 同一天課更密、可能出現空堂或晚間課 |
+| `gap` | 同一天的課緊鄰、少空堂 | 可能需要分散到更多天 |
+| `early` | 避開第 1 節課 | 可能放棄原本最集中的組合 |
+| `concentration` | 課都落在同一時段帶（如全在下午） | 可能增加到校天數 |
+| `preference` | 優先納入偏好課程 | 可能犧牲其他偏好 |
+
+**範例（權重改變 → 第一名改變）**
+
+必修 A（2 學分）：`1-5`、`1-6`。候選 B（2 學分）：`1-9`、`1-a`；候選 C（2 學分）：`2-5`、`2-6`。學分上下限皆為 4，因此課表必為 {A, B} 或 {A, C} 之一；無偏好課程，有效項目為 days / gap / early / concentration。
+
+| 課表 | D | G | E | 子分數（days, gap, early, conc） |
+| :--- | :--- | :--- | :--- | :--- |
+| {A, B} | 1 | 2 | 0 | 0.857143, 0.333333, 1, 0.75 |
+| {A, C} | 2 | 0 | 0 | 0.714286, 1, 1, 1 |
+
+- 權重皆為 1：{A, B} = **73.51**，{A, C} = **92.86** → 第一名為 {A, C}。
+- 權重 `days = 10`、其餘為 1（權重和 13）：{A, B} = **81.96**，{A, C} = **78.02** → 第一名變成 {A, B}。
+
+---
+
+## 5. 輸出規格
+
+### 5.1 回傳結構
+
+```python
+{
+    "ok": bool,                    # 是否至少有一個可行課表
+    "schedules": [                 # 依 §5.3 排序後的前 top_n 筆
+        {
+            "courses": ["CS001", "CS003"],   # 課程代號，字典序遞增
+            "total_credits": 5,
+            "score": 92.86,                  # 總分，小數 2 位
+            "breakdown": {                   # 各項子分數（0~1，小數 4 位）；無效項目為 None
+                "days": 0.7143,
+                "gap": 1.0,
+                "early": 1.0,
+                "concentration": 1.0,
+                "preference": None,
+            },
+        },
+    ],
+    "total_feasible": int,         # 可行課表總數（不受 top_n 限制）
+    "excluded": {"CS011": "額滿"}, # §3.1 被預先排除的候選課程與原因
+    "errors": [],                  # ok=False 時說明原因
+}
+```
+
+### 5.2 無可行解
+
+`ok=False`、`schedules=[]`、`total_feasible=0`，並在 `errors` 明確寫出原因，例如：
+
+- 必修課額滿、禁止時段、互相衝堂（§3.2）
+- 「最低學分 X 無法達成：必修學分加上所有可用候選課程最多為 Y」
+- 「所有組合的總學分皆超過上限」
+
+### 5.3 排序規則（含同分處理）
+
+依序比較，前一項相同才比下一項：
+
+1. 總分（高到低）
+2. 總學分（高到低）
+3. 課程代號清單的字典序（小到大）
+
+---
+
+## 6. 錯誤處理
+
+輸入不合法時拋出 `datamodel.ValidationError`，一次收集所有錯誤。
+
+| 情況 | 處理 |
+| :--- | :--- |
+| `required` / `candidates` / `banned_slots` / `preferred_courses` 不是 `list[str]` | `ValidationError` |
+| `required` 或 `candidates` 含不存在於 `courses` 的代號 | `ValidationError` |
+| `required` 與 `candidates` 有重複代號，或同一清單內有重複代號 | `ValidationError` |
+| `preferred_courses` 含不存在於 `courses` 的代號 | `ValidationError` |
+| `min_credits`、`max_credits`、`top_n` 不是整數（含 `bool`） | `ValidationError` |
+| `min_credits < 0`、`max_credits < min_credits`、`top_n < 1` | `ValidationError` |
+| `banned_slots` 格式不是 `"<1~7>-<1~9, a, b, c>"` | `ValidationError` |
+| `weights` 含未知 key、值為負數、非數字或 `bool` | `ValidationError` |
+| 有效項目的權重總和為 0（例如全設為 0） | `ValidationError` |
+| `len(candidates) > 20`（避免窮舉爆炸，約 100 萬個組合） | `ValidationError` |
+
+---
+
+## 7. 驗收條件與測試案例（TDD 起點）
+
+先寫測試並確認為 Red，再實作。測試放在 `tests/test_F7.py`。前面表格以 `datamodel` 的種子資料為主，需要特定時段時使用 `make_course_sample`。
+
+### 7.1 正常案例（至少 5 個）
+
+| 編號 | 案例 | 預期 |
+| :--- | :--- | :--- |
+| N01 | 必修 + 多門候選，存在多個可行課表 | `ok=True`，`schedules` 依分數遞減 |
+| N02 | §4.3 範例，權重皆為 1 | 第一名為 {A, C}，分數 92.86 / 73.51 |
+| N03 | §4.3 範例，`days = 10` | 第一名為 {A, B}，分數 81.96 / 78.02 |
+| N04 | 設定 `preferred_courses`，含偏好課程的課表分數較高 | 偏好項目進入 `breakdown` |
+| N05 | `top_n` 小於可行解總數 | 只回傳 `top_n` 筆，`total_feasible` 為總數 |
+| N06 | 結果的 `courses` 一定包含全部必修課 | 每筆皆成立 |
+
+### 7.2 邊界案例（至少 5 個）
+
+| 編號 | 案例 | 預期 |
+| :--- | :--- | :--- |
+| B01 | `candidates` 為空，必修學分剛好落在上下限內 | 恰有 1 個可行課表 |
+| B02 | 總學分剛好等於 `min_credits`、剛好等於 `max_credits` | 皆為可行 |
+| B03 | `required` 與 `candidates` 皆為空，`min_credits = 0` | 回傳空課表 1 筆，各項子分數依 §4.1 的 `T = 0` 規則 |
+| B04 | 兩個課表總分相同 | 依 §5.3 的總學分、字典序決定順序，結果每次相同 |
+| B05 | 課程剛好 `capacity - enrolled = 1` | 不算額滿，可入選 |
+| B06 | `candidates` 有 20 門 | 可執行；21 門則 `ValidationError` |
+| B07 | 所有偏好權重為 0 但 `preference` 有效 | 只用有效項目計分 |
+
+### 7.3 錯誤與衝突案例（至少 5 個）
+
+| 編號 | 案例 | 預期 |
+| :--- | :--- | :--- |
+| E01 | 必修課額滿（如 `CS014` 50/50） | `ok=False`，`errors` 含額滿原因 |
+| E02 | 兩門必修衝堂（如 `CS008` 與 `CS016`，皆在 `1-3`） | `ok=False`，`errors` 含衝堂原因 |
+| E03 | 必修課落在 `banned_slots` | `ok=False` |
+| E04 | 必修學分超過 `max_credits` | `ok=False` |
+| E05 | 最低學分無法達成（如必修 `CS003` 2 學分，`min_credits = 10`，無候選） | `ok=False`，`errors` 說明學分上限不足 |
+| E06 | 候選 `CS011` 額滿、候選落在禁止時段、候選與必修衝堂 | 出現在 `excluded`，原因正確 |
+| E07 | 不存在的課程代號、`min > max`、`top_n = 0`、權重為負 | 皆拋 `ValidationError` |
+| E08 | `required` 與 `candidates` 重複 | `ValidationError` |
+
+### 7.4 通用規範檢查（CI Guardrail）
+
+- `src/f7_search/` 內不得出現 `global`、模組層級可變全域變數、`input()`、裸 `except` 或 `except: pass`。
+- 呼叫前後，傳入的 `courses` 與各清單內容不得被修改（可用深拷貝比對）。
+
+---
+
+## 8. 實作與擴充注意事項
+
+- **模組位置**：`src/f7_search/`，`__init__.py` 只匯出 `search_best_schedules`，比照 `f5_filter/`。
+- **函式拆分建議**（方便 F8 抽換搜尋法與單獨測試）：
+  - `enumerate_feasible_schedules(...)`：只負責搜尋出所有滿足 H1～H5 的組合（F8 會提供另一個回溯版本，回傳格式需一致）。
+  - `score_schedule(courses_in_schedule, preferred, weights)`：只負責計分。
+  - `search_best_schedules(...)`：驗證輸入、組合上述兩者、排序、組裝輸出。
+- **共用邏輯**：額滿與時段衝突判斷盡量重用 F5 的檢查，避免兩套規則不一致。
+- **效能**：本版為窮舉（最多 2^20 個組合）；F8 會量測並比較節點數與執行時間。
+
+---
+
+## 9. 待團隊確認事項
+
+| 項目 | 目前預設 | 備註 |
+| :--- | :--- | :--- |
+| 「集中上課時段」的時段帶切分 | 上午 1~4 / 下午 5~9 / 晚上 a~c | 可改成其他切法，需同步更新測試 |
+| `candidates` 上限 | 20 | F8 測試資料為 8、12、16 門，目前涵蓋 |
+| 空課表是否允許 | 允許（需 `min_credits = 0`） | 若不允許，B03 改為 `ValidationError` |
+| 子分數公式 | 見 §4.1 | 若修改須記錄於 §10 |
+| 回傳結構是否改為 dataclass | 否（沿用 F5 的 dict） | 若新增資料模型，追蹤於 Issue #6 |
+
+---
+
+## 10. 規格修改紀錄
+
+| 版本 | 日期 | 修改內容 | 原因 |
+| :--- | :--- | :--- | :--- |
+| v1.0 | 2026-12-06 | 初版建立 | 第 10 週 F7 需求規格 |
