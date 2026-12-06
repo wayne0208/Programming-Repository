@@ -89,15 +89,9 @@ def load_from_json(directory: str | Path) -> tuple[SeedData, list[str]]:
     target_dir = Path(directory)
     warnings: list[str] = []
 
-    courses = _load_entity_file(
-        target_dir / "courses.json", Course.from_dict, lambda c: c.code, warnings
-    )
-    students = _load_entity_file(
-        target_dir / "students.json", Student.from_dict, lambda s: s.student_id, warnings
-    )
-    classrooms = _load_entity_file(
-        target_dir / "classrooms.json", Classroom.from_dict, lambda r: r.room_id, warnings
-    )
+    courses = _load_entity_file(target_dir / "courses.json", Course.from_dict, lambda c: c.code, warnings)
+    students = _load_entity_file(target_dir / "students.json", Student.from_dict, lambda s: s.student_id, warnings)
+    classrooms = _load_entity_file(target_dir / "classrooms.json", Classroom.from_dict, lambda r: r.room_id, warnings)
     activities = _load_entity_file(
         target_dir / "activities.json", Activity.from_dict, lambda a: a.activity_id, warnings
     )

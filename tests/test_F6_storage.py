@@ -18,7 +18,6 @@ def test_save_and_load_roundtrip(tmp_path: Path) -> None:
     assert loaded.students == seed.students
     assert loaded.classrooms == seed.classrooms
     assert loaded.activities == seed.activities
-    #測試內容：把模擬資料（課程、學生、教室、活動）存成 JSON 檔案後，再重新讀取回來，檢查警告清單必須為空，且讀回來的資料與原本一模一樣
 
 
 def test_save_auto_creates_directory(tmp_path: Path) -> None:
@@ -32,7 +31,6 @@ def test_save_auto_creates_directory(tmp_path: Path) -> None:
     assert (nested_dir / "students.json").exists()
     assert (nested_dir / "classrooms.json").exists()
     assert (nested_dir / "activities.json").exists()
-    #測試內容：故意指定一個還沒建立的多層資料夾路徑（level1/level2），測試存檔功能會不會自動建立資料夾並成功生出 4 個 JSON 檔，而不會報錯。
 
 
 def test_load_missing_directory_returns_empty_with_warnings(tmp_path: Path) -> None:
@@ -91,4 +89,3 @@ def test_load_skips_duplicate_id_and_warns(tmp_path: Path) -> None:
     loaded, warnings = load_from_json(dup_dir)
     assert len(loaded.courses) == len(seed.courses)
     assert any("重複" in w or "CS001" in w for w in warnings)
-
