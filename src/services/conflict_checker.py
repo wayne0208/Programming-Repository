@@ -3,13 +3,12 @@
 from datamodel import DAYS, PERIODS, ValidationError
 
 
-def _validate_slots(slots: list[str], label: str) -> None:
-    """Validate that slots is a list of properly formatted '<day>-<period>' strings."""
-    errors: list[str] = []
+def _collect_slot_errors(slots: list[str], label: str) -> list[str]:
+    """Collect validation errors for a slot list without raising."""
     if not isinstance(slots, list):
-        errors.append(f"{label} 必須為 list，實際為 {type(slots).__name__}")
-        raise ValidationError(errors)
+        return [f"{label} 必須為 list，實際為 {type(slots).__name__}"]
 
+    errors: list[str] = []
     for idx, slot in enumerate(slots):
         if (
             not isinstance(slot, str)
@@ -19,7 +18,12 @@ def _validate_slots(slots: list[str], label: str) -> None:
             or slot[2] not in PERIODS
         ):
             errors.append(f"{label}[{idx}] 時段格式不合法：{slot!r}")
+    return errors
 
+
+def _validate_slots(slots: list[str], label: str) -> None:
+    """Validate that slots is a list of properly formatted '<day>-<period>' strings."""
+    errors = _collect_slot_errors(slots, label)
     if errors:
         raise ValidationError(errors)
 
@@ -46,3 +50,27 @@ def find_overlapping_slots(slots_a: list[str], slots_b: list[str]) -> list[str]:
 def has_slot_conflict(slots_a: list[str], slots_b: list[str]) -> bool:
     """Return True if the two slot lists share at least one overlapping slot."""
     return len(find_overlapping_slots(slots_a, slots_b)) > 0
+
+
+def find_slot_conflicts(
+    target_slots: list[str],
+    occupied: dict[str, list[str]],
+) -> dict[str, list[str]]:
+    """Find all occupants whose slots overlap with target_slots."""
+    errors = _collect_slot_errors(target_slots, "target_slots")
+    if not isinstance(occupied, dict):
+        errors.append(f"occupied 必須為 dict，實際為 {type(occupied).__name__}")
+    else:
+        for occupant_id, slots in occupied.items():
+            errors.extend(_collect_slot_errors(slots, f"occupied[{occupant_id!r}]"))
+
+    if errors:
+        raise ValidationError(errors)
+
+    target_set = set(target_slots)
+    conflicts: dict[str, list[str]] = {}
+    for occupant_id, slots in occupied.items():
+        overlap = target_set & set(slots)
+        if overlap:
+            conflicts[occupant_id] = sorted(overlap, key=_slot_sort_key)
+    return conflicts
