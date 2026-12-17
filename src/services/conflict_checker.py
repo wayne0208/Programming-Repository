@@ -102,3 +102,28 @@ def collect_student_occupancy(
     for activity_id in student.enrolled_activities:
         occupied[activity_id] = list(activities[activity_id].slots)
     return occupied
+
+
+def collect_room_occupancy(
+    room: str,
+    courses: dict[str, Course],
+    activities: dict[str, Activity],
+    exclude_ids: set[str] | None = None,
+) -> dict[str, list[str]]:
+    """Collect time slots of courses and activities occupying the given room."""
+    if not isinstance(room, str) or room.strip() == "":
+        raise ValidationError("room 必須為非空字串")
+
+    excluded = exclude_ids if exclude_ids is not None else set()
+    occupied: dict[str, list[str]] = {}
+    for code, course in courses.items():
+        if code in excluded or course.code in excluded:
+            continue
+        if course.room == room:
+            occupied[code] = list(course.slots)
+    for activity_id, activity in activities.items():
+        if activity_id in excluded or activity.activity_id in excluded:
+            continue
+        if activity.room == room:
+            occupied[activity_id] = list(activity.slots)
+    return occupied

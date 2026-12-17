@@ -400,3 +400,122 @@ def test_collect_student_occupancy_collects_all_missing_ids(
     message = str(exc_info.value)
     for missing_id in ("CS404", "CS405", "A404", "A405"):
         assert missing_id in message
+
+
+# --- collect_room_occupancy ---
+
+
+def test_collect_room_occupancy_filters_and_preserves_order(
+    make_course_sample,
+) -> None:
+    """Collect matching courses then activities in dict insertion order."""
+    courses = {
+        "CS002": make_course_sample(code="CS002", room="06206", slots=["2-1", "2-2"]),
+        "CS999": make_course_sample(code="CS999", room="03303", slots=["1-1"]),
+        "CS001": make_course_sample(code="CS001", room="06206", slots=["1-1", "1-2"]),
+    }
+    activities = {
+        "A02": _make_activity(
+            activity_id="A02",
+            room="06206",
+            date=date(2026, 12, 16),
+            start_time=time(10, 10),
+            end_time=time(12, 0),
+        ),
+        "A03": _make_activity(activity_id="A03", room=None),
+        "A04": _make_activity(activity_id="A04", room="03303"),
+        "A01": _make_activity(activity_id="A01", room="06206"),
+    }
+
+    result = conflict_checker.collect_room_occupancy("06206", courses, activities)
+    assert list(result.keys()) == ["CS002", "CS001", "A02", "A01"]
+    assert result == {
+        "CS002": ["2-1", "2-2"],
+        "CS001": ["1-1", "1-2"],
+        "A02": ["3-3", "3-4"],
+        "A01": ["2-1", "2-2"],
+    }
+
+
+def test_collect_room_occupancy_excludes_specified_ids(
+    make_course_sample,
+) -> None:
+    """Exclude courses and activities whose IDs are in exclude_ids."""
+    courses = {
+        "CS001": make_course_sample(code="CS001", room="06206", slots=["1-1", "1-2"]),
+        "CS002": make_course_sample(code="CS002", room="06206", slots=["2-1", "2-2"]),
+    }
+    activities = {
+        "A01": _make_activity(activity_id="A01", room="06206"),
+        "A02": _make_activity(
+            activity_id="A02",
+            room="06206",
+            date=date(2026, 12, 16),
+            start_time=time(10, 10),
+            end_time=time(12, 0),
+        ),
+    }
+
+    result_default = conflict_checker.collect_room_occupancy(
+        "06206", courses, activities, exclude_ids=None
+    )
+    assert list(result_default.keys()) == ["CS001", "CS002", "A01", "A02"]
+
+    result_excluded = conflict_checker.collect_room_occupancy(
+        "06206",
+        courses,
+        activities,
+        exclude_ids={"CS001", "A02"},
+    )
+    assert list(result_excluded.keys()) == ["CS002", "A01"]
+    assert result_excluded == {
+        "CS002": ["2-1", "2-2"],
+        "A01": ["2-1", "2-2"],
+    }
+
+
+@pytest.mark.parametrize("bad_room", ["", "   ", None, 123])
+def test_collect_room_occupancy_rejects_invalid_room(bad_room: object) -> None:
+    """Raise ValidationError when room is not a non-empty string."""
+    with pytest.raises(ValidationError):
+        conflict_checker.collect_room_occupancy(bad_room, {}, {})  # type: ignore[arg-type]
+
+
+def test_collect_room_occupancy_returns_list_copies(
+    make_course_sample,
+) -> None:
+    """Mutating lists in the returned dict does not mutate course or activity slots."""
+    course = make_course_sample(code="CS001", room="06206", slots=["1-1", "1-2"])
+    activity = _make_activity(activity_id="A01", room="06206")
+
+    result = conflict_checker.collect_room_occupancy(
+        "06206",
+        {"CS001": course},
+        {"A01": activity},
+    )
+    result["CS001"].append("5-1")
+    result["A01"].append("5-2")
+
+    assert course.slots == ["1-1", "1-2"]
+    assert activity.slots == ["2-1", "2-2"]
+
+
+def test_collect_room_occupancy_returns_empty_when_no_match(
+    make_course_sample,
+) -> None:
+    """Return an empty dict when no course or activity matches the room."""
+    courses = {"CS001": make_course_sample(code="CS001", room="03303")}
+    activities = {"A01": _make_activity(activity_id="A01", room="03303")}
+
+    assert conflict_checker.collect_room_occupancy("06206", courses, activities) == {}
+    assert conflict_checker.collect_room_occupancy("06206", {}, {}) == {}
+
+
+def test_collect_room_occupancy_with_seed_data(seed_data) -> None:
+    """Smoke test collect_room_occupancy with seed_data for room 06206."""
+    result = conflict_checker.collect_room_occupancy(
+        "06206",
+        seed_data.courses,
+        seed_data.activities,
+    )
+    assert "CS001" in result
