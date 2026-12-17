@@ -24,7 +24,20 @@ def _validate_slots(slots: list[str], label: str) -> None:
         raise ValidationError(errors)
 
 
+def _slot_sort_key(slot: str) -> tuple[int, int]:
+    """Return a (day, period_index) sort key for a validated slot string."""
+    return (int(slot[0]), PERIODS.index(slot[2]))
+
+
 def sort_slots(slots: list[str]) -> list[str]:
     """Validate and sort time slots ascending by (day, period)."""
     _validate_slots(slots, "slots")
-    return sorted(slots, key=lambda slot: (int(slot[0]), PERIODS.index(slot[2])))
+    return sorted(slots, key=_slot_sort_key)
+
+
+def find_overlapping_slots(slots_a: list[str], slots_b: list[str]) -> list[str]:
+    """Validate two slot lists and return their deduplicated, sorted intersection."""
+    _validate_slots(slots_a, "slots_a")
+    _validate_slots(slots_b, "slots_b")
+    overlap = set(slots_a) & set(slots_b)
+    return sorted(overlap, key=_slot_sort_key)
