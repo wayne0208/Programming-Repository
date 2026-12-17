@@ -127,3 +127,11 @@ def collect_room_occupancy(
         if activity.room == room:
             occupied[activity_id] = list(activity.slots)
     return occupied
+
+
+def activities_overlap(
+    a: Activity,
+    b: Activity,
+) -> bool:
+    """Return True if two activities occur on the same date with overlapping times."""
+    return a.date == b.date and max(a.start_time, b.start_time) < min(a.end_time, b.end_time)

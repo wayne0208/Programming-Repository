@@ -519,3 +519,112 @@ def test_collect_room_occupancy_with_seed_data(seed_data) -> None:
         seed_data.activities,
     )
     assert "CS001" in result
+
+
+# --- activities_overlap ---
+
+
+def test_activities_overlap_same_day_partial_overlap() -> None:
+    """Return True when two activities on the same day partially overlap."""
+    a = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 15),
+        start_time=time(8, 0),
+        end_time=time(10, 0),
+    )
+    b = _make_activity(
+        activity_id="A02",
+        date=date(2026, 12, 15),
+        start_time=time(9, 0),
+        end_time=time(11, 0),
+    )
+    assert conflict_checker.activities_overlap(a, b) is True
+
+
+def test_activities_overlap_different_dates_returns_false() -> None:
+    """Return False when activities are on different dates even with overlapping times."""
+    a = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 15),
+        start_time=time(8, 0),
+        end_time=time(10, 0),
+    )
+    b = _make_activity(
+        activity_id="A02",
+        date=date(2026, 12, 16),
+        start_time=time(9, 0),
+        end_time=time(11, 0),
+    )
+    assert conflict_checker.activities_overlap(a, b) is False
+
+
+def test_activities_overlap_adjacent_endpoints_returns_false() -> None:
+    """Return False when one activity ends exactly when the other starts."""
+    a = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 15),
+        start_time=time(8, 0),
+        end_time=time(9, 0),
+    )
+    b = _make_activity(
+        activity_id="A02",
+        date=date(2026, 12, 15),
+        start_time=time(9, 0),
+        end_time=time(10, 0),
+    )
+    assert conflict_checker.activities_overlap(a, b) is False
+
+
+def test_activities_overlap_contained_interval_returns_true() -> None:
+    """Return True when one activity completely contains the other."""
+    outer = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 15),
+        start_time=time(8, 0),
+        end_time=time(12, 0),
+    )
+    inner = _make_activity(
+        activity_id="A02",
+        date=date(2026, 12, 15),
+        start_time=time(9, 0),
+        end_time=time(10, 0),
+    )
+    assert conflict_checker.activities_overlap(outer, inner) is True
+
+
+def test_activities_overlap_is_symmetric() -> None:
+    """Return the same result regardless of argument order."""
+    morning = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 15),
+        start_time=time(8, 0),
+        end_time=time(10, 0),
+    )
+    overlapping = _make_activity(
+        activity_id="A02",
+        date=date(2026, 12, 15),
+        start_time=time(9, 0),
+        end_time=time(11, 0),
+    )
+    adjacent = _make_activity(
+        activity_id="A03",
+        date=date(2026, 12, 15),
+        start_time=time(10, 0),
+        end_time=time(11, 0),
+    )
+    other_day = _make_activity(
+        activity_id="A04",
+        date=date(2026, 12, 16),
+        start_time=time(8, 0),
+        end_time=time(10, 0),
+    )
+
+    assert conflict_checker.activities_overlap(morning, overlapping) == (
+        conflict_checker.activities_overlap(overlapping, morning)
+    )
+    assert conflict_checker.activities_overlap(morning, adjacent) == (
+        conflict_checker.activities_overlap(adjacent, morning)
+    )
+    assert conflict_checker.activities_overlap(morning, other_day) == (
+        conflict_checker.activities_overlap(other_day, morning)
+    )
