@@ -41,3 +41,8 @@ def find_overlapping_slots(slots_a: list[str], slots_b: list[str]) -> list[str]:
     _validate_slots(slots_b, "slots_b")
     overlap = set(slots_a) & set(slots_b)
     return sorted(overlap, key=_slot_sort_key)
+
+
+def has_slot_conflict(slots_a: list[str], slots_b: list[str]) -> bool:
+    """Return True if the two slot lists share at least one overlapping slot."""
+    return len(find_overlapping_slots(slots_a, slots_b)) > 0

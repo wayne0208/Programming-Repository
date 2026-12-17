@@ -115,3 +115,37 @@ def test_find_overlapping_slots_rejects_invalid_slot_elements(bad_slot: object) 
         conflict_checker.find_overlapping_slots([bad_slot], ["1-1"])  # type: ignore[list-item]
     with pytest.raises(ValidationError):
         conflict_checker.find_overlapping_slots(["1-1"], [bad_slot])  # type: ignore[list-item]
+
+
+# --- has_slot_conflict ---
+
+
+def test_has_slot_conflict_returns_true_when_overlapping() -> None:
+    """Return True when the two slot lists share at least one slot."""
+    assert conflict_checker.has_slot_conflict(["2-8", "2-9"], ["2-7", "2-8"]) is True
+
+
+def test_has_slot_conflict_returns_false_when_no_overlap() -> None:
+    """Return False when there is no overlap, including empty lists."""
+    assert conflict_checker.has_slot_conflict(["1-1", "1-2"], ["2-1", "2-2"]) is False
+    assert conflict_checker.has_slot_conflict([], ["1-1"]) is False
+    assert conflict_checker.has_slot_conflict(["1-1"], []) is False
+    assert conflict_checker.has_slot_conflict([], []) is False
+
+
+@pytest.mark.parametrize("bad_input", [None, "1-1", ("1-1",)])
+def test_has_slot_conflict_rejects_non_list_inputs(bad_input: object) -> None:
+    """Raise ValidationError when slots_a or slots_b is not a list."""
+    with pytest.raises(ValidationError):
+        conflict_checker.has_slot_conflict(bad_input, ["1-1"])  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        conflict_checker.has_slot_conflict(["1-1"], bad_input)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("bad_slot", ["8-1", "1-d", "1_1", "11-1", 123])
+def test_has_slot_conflict_rejects_invalid_slot_elements(bad_slot: object) -> None:
+    """Raise ValidationError when either list contains an invalid slot."""
+    with pytest.raises(ValidationError):
+        conflict_checker.has_slot_conflict([bad_slot], ["1-1"])  # type: ignore[list-item]
+    with pytest.raises(ValidationError):
+        conflict_checker.has_slot_conflict(["1-1"], [bad_slot])  # type: ignore[list-item]
