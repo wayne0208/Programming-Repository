@@ -1,8 +1,10 @@
 """Tests for services.conflict_checker."""
 
+from datetime import date, time
+
 import pytest
 
-from datamodel import ValidationError
+from datamodel import Activity, NotFoundError, ValidationError
 from services import conflict_checker
 
 # --- sort_slots ---
@@ -244,3 +246,157 @@ def test_find_slot_conflicts_collects_multiple_errors_across_inputs() -> None:
         )
     assert len(exc_info_non_dict.value.errors) >= 2
     assert len(exc_info_non_dict.value.errors) == 2
+
+
+# --- collect_student_occupancy ---
+
+
+def _make_activity(**overrides: object) -> Activity:
+    """Create a sample Activity with valid defaults, allowing field overrides."""
+    defaults: dict[str, object] = {
+        "activity_id": "A01",
+        "name": "測試活動",
+        "date": date(2026, 12, 15),
+        "start_time": time(8, 10),
+        "end_time": time(10, 0),
+        "category": "講座",
+        "capacity": 30,
+        "registered": 10,
+        "required_equipment": [],
+        "room": "06206",
+    }
+    defaults.update(overrides)
+    return Activity(**defaults)  # type: ignore[arg-type]
+
+
+def test_collect_student_occupancy_preserves_order_courses_then_activities(
+    make_course_sample,
+    make_student_sample,
+) -> None:
+    """Return courses in enrolled_courses order followed by activities in order."""
+    activity_b = _make_activity(activity_id="A02")
+    assert activity_b.slots == ["2-1", "2-2"]
+    activity_a = _make_activity(
+        activity_id="A01",
+        date=date(2026, 12, 16),
+        start_time=time(10, 10),
+        end_time=time(12, 0),
+    )
+
+    courses = {
+        "CS001": make_course_sample(code="CS001", slots=["1-1", "1-2"]),
+        "CS002": make_course_sample(code="CS002", slots=["3-3", "3-4"]),
+    }
+    activities = {
+        "A01": activity_a,
+        "A02": activity_b,
+    }
+    student = make_student_sample(
+        enrolled_courses=["CS002", "CS001"],
+        enrolled_activities=["A02", "A01"],
+    )
+
+    result = conflict_checker.collect_student_occupancy(student, courses, activities)
+    assert list(result.keys()) == ["CS002", "CS001", "A02", "A01"]
+    assert result == {
+        "CS002": ["3-3", "3-4"],
+        "CS001": ["1-1", "1-2"],
+        "A02": ["2-1", "2-2"],
+        "A01": ["3-3", "3-4"],
+    }
+
+
+def test_collect_student_occupancy_empty_enrollments(
+    make_student_sample,
+) -> None:
+    """Return an empty dict when the student has no courses or activities."""
+    student = make_student_sample(enrolled_courses=[], enrolled_activities=[])
+    assert conflict_checker.collect_student_occupancy(student, {}, {}) == {}
+
+
+def test_collect_student_occupancy_returns_list_copies(
+    make_course_sample,
+    make_student_sample,
+) -> None:
+    """Mutating lists in the returned dict does not mutate course or activity slots."""
+    course = make_course_sample(code="CS001", slots=["1-1", "1-2"])
+    activity = _make_activity(activity_id="A01")
+    student = make_student_sample(
+        enrolled_courses=["CS001"],
+        enrolled_activities=["A01"],
+    )
+
+    result = conflict_checker.collect_student_occupancy(
+        student,
+        {"CS001": course},
+        {"A01": activity},
+    )
+    result["CS001"].append("5-1")
+    result["A01"].append("5-2")
+
+    assert course.slots == ["1-1", "1-2"]
+    assert activity.slots == ["2-1", "2-2"]
+
+
+def test_collect_student_occupancy_with_seed_data(seed_data) -> None:
+    """Collect occupancy for a real student from seed_data."""
+    student = seed_data.students["1150101"]
+    result = conflict_checker.collect_student_occupancy(
+        student,
+        seed_data.courses,
+        seed_data.activities,
+    )
+    expected_keys = list(student.enrolled_courses) + list(student.enrolled_activities)
+    assert list(result.keys()) == expected_keys
+    for code in student.enrolled_courses:
+        assert result[code] == seed_data.courses[code].slots
+    for activity_id in student.enrolled_activities:
+        assert result[activity_id] == seed_data.activities[activity_id].slots
+
+
+def test_collect_student_occupancy_missing_course_raises_not_found(
+    make_student_sample,
+) -> None:
+    """Raise NotFoundError listing a missing course code."""
+    student = make_student_sample(
+        enrolled_courses=["CS999"],
+        enrolled_activities=[],
+    )
+    with pytest.raises(NotFoundError) as exc_info:
+        conflict_checker.collect_student_occupancy(student, {}, {})
+    assert "CS999" in str(exc_info.value)
+
+
+def test_collect_student_occupancy_missing_activity_raises_not_found(
+    make_course_sample,
+    make_student_sample,
+) -> None:
+    """Raise NotFoundError listing a missing activity ID."""
+    student = make_student_sample(
+        enrolled_courses=["CS001"],
+        enrolled_activities=["A999"],
+    )
+    courses = {"CS001": make_course_sample(code="CS001")}
+    with pytest.raises(NotFoundError) as exc_info:
+        conflict_checker.collect_student_occupancy(student, courses, {})
+    assert "A999" in str(exc_info.value)
+
+
+def test_collect_student_occupancy_collects_all_missing_ids(
+    make_course_sample,
+    make_student_sample,
+) -> None:
+    """Collect all missing course and activity IDs into one NotFoundError."""
+    student = make_student_sample(
+        enrolled_courses=["CS001", "CS404", "CS405"],
+        enrolled_activities=["A01", "A404", "A405"],
+    )
+    courses = {"CS001": make_course_sample(code="CS001")}
+    activities = {"A01": _make_activity(activity_id="A01")}
+
+    with pytest.raises(NotFoundError) as exc_info:
+        conflict_checker.collect_student_occupancy(student, courses, activities)
+
+    message = str(exc_info.value)
+    for missing_id in ("CS404", "CS405", "A404", "A405"):
+        assert missing_id in message

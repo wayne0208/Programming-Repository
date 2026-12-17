@@ -1,6 +1,6 @@
 """Shared time-slot conflict checking services."""
 
-from datamodel import DAYS, PERIODS, ValidationError
+from datamodel import DAYS, PERIODS, Activity, Course, NotFoundError, Student, ValidationError
 
 
 def _collect_slot_errors(slots: list[str], label: str) -> list[str]:
@@ -74,3 +74,31 @@ def find_slot_conflicts(
         if overlap:
             conflicts[occupant_id] = sorted(overlap, key=_slot_sort_key)
     return conflicts
+
+
+def collect_student_occupancy(
+    student: Student,
+    courses: dict[str, Course],
+    activities: dict[str, Activity],
+) -> dict[str, list[str]]:
+    """Collect time slots of a student's enrolled courses and activities."""
+    missing_courses = [code for code in student.enrolled_courses if code not in courses]
+    missing_activities = [
+        activity_id
+        for activity_id in student.enrolled_activities
+        if activity_id not in activities
+    ]
+    if missing_courses or missing_activities:
+        parts: list[str] = []
+        if missing_courses:
+            parts.append(f"找不到課程代號：{', '.join(missing_courses)}")
+        if missing_activities:
+            parts.append(f"找不到活動代號：{', '.join(missing_activities)}")
+        raise NotFoundError("；".join(parts))
+
+    occupied: dict[str, list[str]] = {}
+    for code in student.enrolled_courses:
+        occupied[code] = list(courses[code].slots)
+    for activity_id in student.enrolled_activities:
+        occupied[activity_id] = list(activities[activity_id].slots)
+    return occupied
