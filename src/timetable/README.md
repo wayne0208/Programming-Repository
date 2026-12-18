@@ -2,8 +2,6 @@
 
 ## 簡介
 
-> **狀態**：規劃中，尚未實作，介面以本文件為準。
-
 將學生已選課程（`Student.enrolled_courses`）及已報名活動（`Student.enrolled_activities`）轉換為**每週二維課表矩陣**，並提供依星期、節次、課程代號查詢、連續空閒時段查詢，以及每日上課節數、每週總學分與空堂數統計（依 `docs/SPEC.md` F3 規範）。
 
 **與 `Student.enrolled_courses` 的關係**：「學生選了哪些課」的唯一事實來源是 `Student.enrolled_courses` 與 `Student.enrolled_activities`；本模組產生的課表矩陣只是由這兩組代號＋`Course.slots`＋`Activity.slots` **動態推導出來的檢視結果**，不寫回 `Student`、不另外保存。加退選（F2）或課程改時間（F10）後，重新呼叫 `build_timetable` 即可取得最新課表，不會有兩份資料不同步的問題。
@@ -14,8 +12,10 @@
 
 **課表矩陣（`Timetable`）約定：**
 
+> 本文件中的 `Timetable` 為 `list[list[list[str]]]` 的文件簡稱；實際程式碼為符合 `tests/common/test_spec_guardrails.py` 模組層級變數全大寫規範，於型別註記中直接使用 `list[list[list[str]]]`。
+
 ```python
-Timetable = list[list[list[str]]]   # timetable[day_index][period_index] -> 佔用者代號清單
+# timetable[day_index][period_index] -> 佔用者代號清單（型別：list[list[list[str]]]）
 ```
 
 - **維度固定 7 × 12**：列索引對應 `datamodel.DAYS`（`"1"`～`"7"`，星期一至星期日），欄索引對應 `datamodel.PERIODS`（`"123456789abc"`，共 12 節）。例如時段 `"2-a"` 對應 `timetable[1][9]`。
@@ -75,10 +75,12 @@ from timetable import timetable_builder, timetable_query
   ```python
   from timetable import timetable_builder
 
-  timetable = timetable_builder.build_timetable_from_occupancy({
-      "CS001": ["2-8", "2-9", "4-3"],   # 同一課程每週上課兩次
-      "A01": ["2-7"],
-  })
+  timetable = timetable_builder.build_timetable_from_occupancy(
+      {
+          "CS001": ["2-8", "2-9", "4-3"],  # 同一課程每週上課兩次
+          "A01": ["2-7"],
+      }
+  )
   # timetable[1][7] == ["CS001"]  (星期二第 8 節)
   # timetable[3][2] == ["CS001"]  (星期四第 3 節)
   # timetable[1][6] == ["A01"]    (星期二第 7 節)
@@ -119,9 +121,7 @@ from timetable import timetable_builder, timetable_query
 
   seed, _ = load_seed_data()
   student = seed.students["1150101"]
-  timetable = timetable_builder.build_timetable(
-      student, seed.courses, seed.activities
-  )
+  timetable = timetable_builder.build_timetable(student, seed.courses, seed.activities)
   ```
 
 ---
