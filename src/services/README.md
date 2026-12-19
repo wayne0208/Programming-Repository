@@ -400,8 +400,6 @@ from services import activity_service, classroom_allocator, conflict_checker
 
 ## classroom_allocator.py
 
-> 狀態：規劃中，尚未實作。
-
 ### 1. `check_room_conflicts`
 
 檢查指定教室在活動時段內與既有課程或其他活動的衝突，自動排除 `activity.activity_id` 及 `exclude_ids`。
