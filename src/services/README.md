@@ -2,19 +2,19 @@
 
 ## 簡介
 
-`conflict_checker` 提供時段排序、時段重疊比對、學生與教室佔用時段彙整，以及活動時間重疊判斷等共用函式（時段格式為 `"<DAYS>-<PERIODS>"`，節次依 `datamodel.PERIODS` `"123456789abc"` 排序）。
+本模組包含三個子模組：`conflict_checker`（時段排序、時段重疊比對、學生與教室佔用時段彙整，以及活動時間重疊判斷）、`activity_service`（跨表活動修改重驗、多人報名容量檢核與取消同步清理）、`classroom_allocator`（教室衝堂檢查、場地評估／篩選、未滿足條件診斷與配置）。
 
 會丟出兩種錯誤：
 
-- `ValidationError`（時段格式或參數不合法時拋出）
-- `NotFoundError`（學生已選課程或已報名活動代號不存在於主集合時拋出）
+- `ValidationError`（時段格式或參數不合法、超額報名或場地條件未滿足時拋出）
+- `NotFoundError`（學生已選課程或已報名活動代號、目標活動或教室不存在於主集合時拋出）
 
 錯誤的實作在 `datamodel` 而非本模組
 
 使用以下方式導入：
 
 ```python
-from services import conflict_checker
+from services import activity_service, classroom_allocator, conflict_checker
 ```
 
 詳細的函式介紹參考以下內容
@@ -280,5 +280,316 @@ from services import conflict_checker
   is_overlap = conflict_checker.activities_overlap(
       seed.activities["A01"],
       seed.activities["A02"],
+  )
+  ```
+
+## activity_service.py
+
+### 1. `update_activity`
+
+以新的 `Activity` 就地更新既有活動（主鍵 `activity_id` 不可變更），並驗證 `registered <= capacity` 及已配置教室的容量、設備與時段衝突，全部通過才寫入。
+
+- **函式簽名**：
+
+  ```python
+  def update_activity(
+      activities: dict[str, Activity],
+      new_activity: Activity,
+      classrooms: dict[str, Classroom],
+      courses: dict[str, Course],
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `new_activity` | `Activity` | 用於覆蓋的新活動物件（以 `new_activity.activity_id` 對應既有活動） |
+  | `classrooms` | `dict[str, Classroom]` | 系統教室主字典 |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `new_activity.activity_id` 不存在於 `activities`，或 `new_activity.room` 非 `None` 且不存在於 `classrooms` 時拋出（原字典保持不變）。
+  - `ValidationError`：當 `new_activity.registered > new_activity.capacity` 或已配置教室未滿足容量／設備／時段條件時一次收集並拋出（原字典保持不變）。
+- **使用範例**：
+
+  ```python
+  from services import activity_service
+
+  activity_service.update_activity(
+      activities, updated_act, seed.classrooms, seed.courses
+  )
+  ```
+
+---
+
+### 2. `register_for_activity`
+
+為活動增加報名人數（支援多人報名 `count >= 1`），檢核活動容量與已配置教室容量後就地更新 `activity.registered`。
+
+- **函式簽名**：
+
+  ```python
+  def register_for_activity(
+      activities: dict[str, Activity],
+      activity_id: str,
+      classrooms: dict[str, Classroom],
+      count: int = 1,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `activity_id` | `str` | 欲報名的活動代號 |
+  | `classrooms` | `dict[str, Classroom]` | 系統教室主字典；當活動已配置教室時，強制檢查不超過教室容量 |
+  | `count` | `int` | 本次增加的報名人數（預設 `1`，須為非 `bool` 且 `>= 1` 的整數） |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `ValidationError`：當 `count` 非法，或報名後人數超過 `activity.capacity` 或 `classrooms[activity.room].capacity` 時一次收集並拋出。
+  - `NotFoundError`：當 `activity_id` 不存在於 `activities`，或活動已配置之 `room` 不存在於 `classrooms` 時拋出。
+- **使用範例**：
+
+  ```python
+  from services import activity_service
+
+  activity_service.register_for_activity(
+      activities, "A011", seed.classrooms, count=5
+  )
+  ```
+
+---
+
+### 3. `cancel_activity`
+
+取消並從活動清單中移除指定活動；若傳入 `students`，會同步移除所有學生 `enrolled_activities` 中的該活動代號。
+
+- **函式簽名**：
+
+  ```python
+  def cancel_activity(
+      activities: dict[str, Activity],
+      activity_id: str,
+      students: dict[str, Student] | None = None,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `activity_id` | `str` | 欲取消的活動代號 |
+  | `students` | `dict[str, Student] \| None` | 選填，學生主字典；傳入時會同步清理 `enrolled_activities` 內的 `activity_id` |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `activity_id` 不存在於 `activities` 中時拋出（`activities` 與 `students` 皆保持不變）。
+- **使用範例**：
+
+  ```python
+  activity_service.cancel_activity(activities, "A011", students=seed.students)
+  ```
+
+## classroom_allocator.py
+
+### 1. `check_room_conflicts`
+
+檢查指定教室在活動時段內與既有課程或其他活動的衝突，自動排除 `activity.activity_id` 及 `exclude_ids`。
+
+- **函式簽名**：
+
+  ```python
+  def check_room_conflicts(
+      activity: Activity,
+      room_id: str,
+      courses: dict[str, Course],
+      activities: dict[str, Activity],
+      exclude_ids: set[str] | None = None,
+  ) -> dict[str, list[str]]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activity` | `Activity` | 欲檢查場地衝突的活動實體 |
+  | `room_id` | `str` | 欲檢查的教室代號（去掉前後空白後不可為空） |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+  | `activities` | `dict[str, Activity]` | 系統活動主字典 |
+  | `exclude_ids` | `set[str] \| None` | 額外排除的課程或活動代號集合（預設 `None`） |
+
+- **回傳值**：`dict[str, list[str]]` — `{佔用者代號: 重疊節次清單}`（課程在前、活動在後；課間休息重疊的活動其值為 `[]`；無衝突回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `room_id` 非非空字串或 `exclude_ids` 非 `set | None` 時拋出。
+- **使用範例**：
+
+  ```python
+  from services import classroom_allocator
+
+  conflicts = classroom_allocator.check_room_conflicts(
+      act, "06206", seed.courses, activities
+  )
+  ```
+
+---
+
+### 2. `evaluate_classroom`
+
+檢查單一教室的容量、設備與時段衝突三項條件，回傳所有未滿足條件的說明清單。
+
+- **函式簽名**：
+
+  ```python
+  def evaluate_classroom(
+      activity: Activity,
+      classroom: Classroom,
+      courses: dict[str, Course],
+      activities: dict[str, Activity],
+      exclude_ids: set[str] | None = None,
+  ) -> list[str]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activity` | `Activity` | 欲配置場地的活動實體 |
+  | `classroom` | `Classroom` | 欲評估的教室實體 |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+  | `activities` | `dict[str, Activity]` | 系統活動主字典 |
+  | `exclude_ids` | `set[str] \| None` | 額外排除的課程或活動代號集合（預設 `None`） |
+
+- **回傳值**：`list[str]` — 未滿足條件說明清單（全部符合時回傳 `[]`）。
+- **拋出例外**：
+  - `ValidationError`：當 `exclude_ids` 非 `set | None` 時拋出。
+- **使用範例**：
+
+  ```python
+  reasons = classroom_allocator.evaluate_classroom(
+      act, seed.classrooms["03303"], seed.courses, activities
+  )
+  ```
+
+---
+
+### 3. `find_suitable_classrooms`
+
+篩選所有滿足容量、設備與時段條件的教室，依 `classrooms` 插入順序回傳教室代號清單 `list[str]`。
+
+- **函式簽名**：
+
+  ```python
+  def find_suitable_classrooms(
+      activity: Activity,
+      classrooms: dict[str, Classroom],
+      courses: dict[str, Course],
+      activities: dict[str, Activity],
+      exclude_ids: set[str] | None = None,
+  ) -> list[str]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activity` | `Activity` | 欲篩選場地的活動實體 |
+  | `classrooms` | `dict[str, Classroom]` | 系統教室主字典 |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+  | `activities` | `dict[str, Activity]` | 系統活動主字典 |
+  | `exclude_ids` | `set[str] \| None` | 額外排除的課程或活動代號集合（預設 `None`） |
+
+- **回傳值**：`list[str]` — 合適教室的代號清單（無合適教室回傳 `[]`）。
+- **拋出例外**：
+  - `ValidationError`：當 `exclude_ids` 非 `set | None` 時拋出。
+- **使用範例**：
+
+  ```python
+  suitable_rooms = classroom_allocator.find_suitable_classrooms(
+      act, seed.classrooms, seed.courses, activities
+  )
+  ```
+
+---
+
+### 4. `diagnose_unmet_conditions`
+
+彙整所有不合適教室的未滿足條件明細（依 `classrooms` 插入順序）。
+
+- **函式簽名**：
+
+  ```python
+  def diagnose_unmet_conditions(
+      activity: Activity,
+      classrooms: dict[str, Classroom],
+      courses: dict[str, Course],
+      activities: dict[str, Activity],
+      exclude_ids: set[str] | None = None,
+  ) -> dict[str, list[str]]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activity` | `Activity` | 欲診斷場地的活動實體 |
+  | `classrooms` | `dict[str, Classroom]` | 系統教室主字典 |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+  | `activities` | `dict[str, Activity]` | 系統活動主字典 |
+  | `exclude_ids` | `set[str] \| None` | 額外排除的課程或活動代號集合（預設 `None`） |
+
+- **回傳值**：`dict[str, list[str]]` — `{room_id: [未滿足條件說明, ...]}`（全部教室皆合適時回傳 `{}`）。
+- **拋出例外**：
+  - `ValidationError`：當 `exclude_ids` 非 `set | None` 時拋出。
+- **使用範例**：
+
+  ```python
+  unmet = classroom_allocator.diagnose_unmet_conditions(
+      act, seed.classrooms, seed.courses, activities
+  )
+  ```
+
+---
+
+### 5. `allocate_classroom`
+
+驗證容量、設備與時段衝突全部通過後，為指定活動配置指定教室（就地更新 `activities[activity_id].room`）。
+
+- **函式簽名**：
+
+  ```python
+  def allocate_classroom(
+      activities: dict[str, Activity],
+      activity_id: str,
+      room_id: str,
+      classrooms: dict[str, Classroom],
+      courses: dict[str, Course],
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `activity_id` | `str` | 欲配置教室的活動代號 |
+  | `room_id` | `str` | 欲配置的教室代號 |
+  | `classrooms` | `dict[str, Classroom]` | 系統教室主字典 |
+  | `courses` | `dict[str, Course]` | 系統課程主字典 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `activity_id` 不存在於 `activities` 或 `room_id` 不存在於 `classrooms` 時拋出。
+  - `ValidationError`：當 `evaluate_classroom` 回傳非空清單時，將所有未滿足條件包入 `ValidationError` 拋出（原活動 `room` 保持不變）。
+- **使用範例**：
+
+  ```python
+  classroom_allocator.allocate_classroom(
+      activities, "A011", "06206", seed.classrooms, seed.courses
   )
   ```
