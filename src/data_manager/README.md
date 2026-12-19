@@ -1,8 +1,8 @@
-# F1模組 - 課程和學生資料管理模組
+# 資料管理模組 - 課程、學生與活動資料管理
 
 ## 簡介
 
-替`Student`和`Course`的物件包裝了基礎的操作函式，實體欄位合法性驗證由`datamodel`處理，查詢函式參數驗證與集合檢查則於本模組拋出對應例外
+替 `Course`、`Student` 和 `Activity` 的物件包裝了基礎的單表操作與查詢函式，實體欄位合法性驗證由 `datamodel` 處理，查詢函式參數驗證與集合檢查則於本模組拋出對應例外
 
 會丟出三種錯誤：
 
@@ -10,12 +10,12 @@
 - `NotFoundError`
 - `ValidationError`（`create_*` 欄位驗證失敗與條件查詢參數不合法時拋出）
 
-錯誤的實作在`datamodel`而非本模組
+錯誤的實作在 `datamodel` 而非本模組
 
 使用以下方式導入：
 
 ```python
-from data_manager import course_manager, student_manager
+from data_manager import activity_manager, course_manager, student_manager
 ```
 
 詳細的函式介紹參考以下內容
@@ -531,4 +531,268 @@ from data_manager import course_manager, student_manager
 
   ```python
   student_manager.delete_student(students, "1150101")
+  ```
+
+## activity_manager.py
+
+> 狀態：規劃中，尚未實作。
+
+### 1. `create_activity`
+
+建立並回傳一個新的 `Activity` 實體。
+
+- **函式簽名**：
+
+  ```python
+  def create_activity(
+      activity_id: str,
+      name: str,
+      date: date,
+      start_time: time,
+      end_time: time,
+      category: str,
+      capacity: int,
+      registered: int,
+      required_equipment: list[str],
+      room: str | None = None,
+  ) -> Activity
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activity_id` | `str` | 活動代號（唯一識別碼，去掉前後空白後不可為空） |
+  | `name` | `str` | 活動名稱（去掉前後空白後不可為空） |
+  | `date` | `datetime.date` | 活動日期（須為 `date`，不可為 `datetime`） |
+  | `start_time` | `datetime.time` | 開始時間（不含時區） |
+  | `end_time` | `datetime.time` | 結束時間（不含時區，須晚於 `start_time`） |
+  | `category` | `str` | 活動類型（去掉前後空白後不可為空） |
+  | `capacity` | `int` | 活動容量上限（非 `bool` 整數，`>= 1`） |
+  | `registered` | `int` | 目前已報名人數（非 `bool` 整數，`>= 0`） |
+  | `required_equipment` | `list[str]` | 場地設備需求清單（元素須為非空且不重複字串，允許 `[]`） |
+  | `room` | `str \| None` | 配置教室代號（預設 `None` 表示尚未配置） |
+
+- **回傳值**：`Activity` — 新建立且通過欄位驗證的活動物件。
+- **拋出例外**：
+  - `ValidationError`：當任一欄位型別、格式或時間順序不合法時由 `Activity` 模型拋出。
+- **使用範例**：
+
+  ```python
+  from datetime import date, time
+  from data_manager import activity_manager
+
+  act = activity_manager.create_activity(
+      activity_id="A011",
+      name="Python 程式設計工作坊",
+      date=date(2026, 10, 20),
+      start_time=time(14, 10),
+      end_time=time(16, 0),
+      category="講座",
+      capacity=30,
+      registered=0,
+      required_equipment=["投影機", "麥克風"],
+  )
+  ```
+
+---
+
+### 2. `add_activity`
+
+將一筆 `Activity` 物件加入至活動清單字典中（以 `activity.activity_id` 作為鍵值）。
+
+- **函式簽名**：
+
+  ```python
+  def add_activity(
+      activities: dict[str, Activity],
+      activity: Activity,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典（以活動代號為 key） |
+  | `activity` | `Activity` | 欲新增的活動物件 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `DuplicateIdError`：當 `activity.activity_id` 已存在於 `activities` 中時拋出（不覆寫既有資料）。
+- **使用範例**：
+
+  ```python
+  from datamodel import Activity
+
+  activities: dict[str, Activity] = {}
+  activity_manager.add_activity(activities, act)
+  ```
+
+---
+
+### 3. `find_activity_by_id`
+
+依據活動代號從活動清單中查詢對應的 `Activity` 物件。
+
+- **函式簽名**：
+
+  ```python
+  def find_activity_by_id(
+      activities: dict[str, Activity],
+      activity_id: str,
+  ) -> Activity
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `activity_id` | `str` | 欲查詢的活動代號 |
+
+- **回傳值**：`Activity` — 符合該代號的活動物件。
+- **拋出例外**：
+  - `NotFoundError`：當 `activity_id` 不存在於 `activities` 中時拋出。
+- **使用範例**：
+
+  ```python
+  target = activity_manager.find_activity_by_id(activities, "A011")
+  ```
+
+---
+
+### 4. `replace_activity`
+
+以新的 `Activity` 物件就地替換活動清單中的既有活動（**主鍵 `activity_id` 不可變更**）。若需變更活動代號，請依序呼叫 `delete_activity` 與 `add_activity`；此為純單表覆寫，若活動已配置教室並需重驗場地與容量，請改用 `services.activity_service.update_activity`。
+
+- **函式簽名**：
+
+  ```python
+  def replace_activity(
+      activities: dict[str, Activity],
+      new_activity: Activity,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `new_activity` | `Activity` | 用於覆蓋的新活動物件（以 `new_activity.activity_id` 對應既有活動） |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `new_activity.activity_id` 不存在於 `activities` 中時拋出（原字典保持不變）。
+- **使用範例**：
+
+  ```python
+  updated = activity_manager.create_activity(
+      activity_id="A011",
+      name="Python 進階工作坊",
+      date=date(2026, 10, 20),
+      start_time=time(14, 10),
+      end_time=time(16, 0),
+      category="講座",
+      capacity=35,
+      registered=10,
+      required_equipment=["投影機"],
+  )
+  activity_manager.replace_activity(activities, updated)
+  ```
+
+---
+
+### 5. `delete_activity`
+
+依據活動代號從活動清單中移除指定活動（純單表移除；若需同步清理學生已報名清單，請使用 `services.activity_service.cancel_activity`）。
+
+- **函式簽名**：
+
+  ```python
+  def delete_activity(
+      activities: dict[str, Activity],
+      activity_id: str,
+  ) -> None
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `activity_id` | `str` | 欲刪除的活動代號 |
+
+- **回傳值**：`None`
+- **拋出例外**：
+  - `NotFoundError`：當 `activity_id` 不存在於 `activities` 中時拋出。
+- **使用範例**：
+
+  ```python
+  activity_manager.delete_activity(activities, "A011")
+  ```
+
+---
+
+### 6. `find_activities_by_date`
+
+依據活動日期篩選活動，依 `activities` 插入順序回傳符合條件的活動代號清單 `list[str]`。
+
+- **函式簽名**：
+
+  ```python
+  def find_activities_by_date(
+      activities: dict[str, Activity],
+      target_date: date,
+  ) -> list[str]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `target_date` | `datetime.date` | 欲查詢的活動日期（不可為 `datetime.datetime`） |
+
+- **回傳值**：`list[str]` — 該日期的活動代號清單（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。
+- **拋出例外**：
+  - `ValidationError`：當 `target_date` 非 `datetime.date` 或為 `datetime.datetime` 時拋出。
+- **使用範例**：
+
+  ```python
+  from datetime import date
+
+  ids = activity_manager.find_activities_by_date(activities, date(2026, 10, 20))
+  ```
+
+---
+
+### 7. `find_activities_by_name`
+
+依據活動名稱關鍵字進行子字串比對，依 `activities` 插入順序回傳符合條件的活動代號清單 `list[str]`。
+
+- **函式簽名**：
+
+  ```python
+  def find_activities_by_name(
+      activities: dict[str, Activity],
+      keyword: str,
+  ) -> list[str]
+  ```
+
+- **參數說明**：
+
+  | 參數名稱 | 型別 | 說明 |
+  | :--- | :--- | :--- |
+  | `activities` | `dict[str, Activity]` | 儲存活動的字典 |
+  | `keyword` | `str` | 名稱關鍵字（去掉前後空白後不可為空） |
+
+- **回傳值**：`list[str]` — 名稱包含關鍵字的活動代號清單（查無結果回傳 `[]`；每次呼叫皆回傳全新 `list[str]`）。
+- **拋出例外**：
+  - `ValidationError`：當 `keyword` 非 `str` 或去掉前後空白後為空字串時拋出。
+- **使用範例**：
+
+  ```python
+  python_ids = activity_manager.find_activities_by_name(activities, "Python")
   ```
