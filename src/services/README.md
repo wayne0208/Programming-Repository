@@ -285,8 +285,6 @@ from services import activity_service, classroom_allocator, conflict_checker
 
 ## activity_service.py
 
-> 狀態：規劃中，尚未實作。
-
 ### 1. `update_activity`
 
 以新的 `Activity` 就地更新既有活動（主鍵 `activity_id` 不可變更），並驗證 `registered <= capacity` 及已配置教室的容量、設備與時段衝突，全部通過才寫入。
