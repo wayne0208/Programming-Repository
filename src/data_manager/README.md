@@ -535,8 +535,6 @@ from data_manager import activity_manager, course_manager, student_manager
 
 ## activity_manager.py
 
-> 狀態：規劃中，尚未實作。
-
 ### 1. `create_activity`
 
 建立並回傳一個新的 `Activity` 實體。
