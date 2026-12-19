@@ -19,8 +19,11 @@ Group 13: 蘇郁文、李旻頵、張冠鋐、蕭狀元、王界誠、朱紹來
 
 ### 資料索引
 
-- [資料格式說明文件](./src/datamodel/README.md)
-- [資料管理模組說明文件](./src/data_manager/README.md)
+- 資料格式說明文件 -> [./src/datamodel/README.md](./src/datamodel/README.md)
+- 資料管理模組說明文件 -> [./src/data_manager/README.md](./src/data_manager/README.md)
+- 共用服務模組說明文件 -> [./src/services/README.md](./src/services/README.md)
+- 個人課表與空閒時段查詢模組說明文件 -> [./src/timetable/README.md](./src/timetable/README.md)
+- 團體作業基本規範與規格書 -> [./docs/SPEC.md](./docs/SPEC.md)
 
 ---
 
