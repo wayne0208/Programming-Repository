@@ -4,8 +4,8 @@ from dataclasses import dataclass
 
 from datamodel import Course
 
-_TIMEOUT_CHECK_MASK = 0x3FF
-# for mask in range(total_masks):
+TIMEOUT_CHECK_MASK = 0x3FF
+# _TIMEOUT_CHECK_MASK
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ def exhaustive_search(
         visited += 2
         if (
             timeout_seconds is not None
-            and (mask & _TIMEOUT_CHECK_MASK) == 0
+            and (mask & TIMEOUT_CHECK_MASK) == 0
             and (time.perf_counter() - start) >= timeout_seconds
         ):
             timed_out = True
@@ -161,7 +161,7 @@ def backtracking_search(
         visited += 1
         if (
             timeout_seconds is not None
-            and (visited & _TIMEOUT_CHECK_MASK) == 0
+            and (visited & TIMEOUT_CHECK_MASK) == 0
             and (time.perf_counter() - start) >= timeout_seconds
         ):
             timed_out = True
