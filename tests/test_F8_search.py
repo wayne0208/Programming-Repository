@@ -79,4 +79,3 @@ def test_benchmark_scales_for_8_12_16_candidates() -> None:
         if not brute.timed_out:
             assert _canonical_solutions(brute) == _canonical_solutions(backtrack)
             assert backtrack.visited_nodes <= brute.visited_nodes
-
