@@ -13,11 +13,7 @@ from f9_graph import (
 
 def test_default_campus_graph_meets_minimum_size() -> None:
     graph = build_default_campus_graph()
-    unique_edges = {
-        tuple(sorted((src, dst)))
-        for src, neighbors in graph.items()
-        for dst in neighbors
-    }
+    unique_edges = {tuple(sorted((src, dst))) for src, neighbors in graph.items() for dst in neighbors}
     assert len(graph) >= 10
     assert len(unique_edges) >= 15
 
@@ -89,4 +85,3 @@ def test_schedule_travel_feasibility_flags_insufficient_break() -> None:
     )
     assert ok_result["feasible"] is True
     assert ok_result["violations"] == []
-
