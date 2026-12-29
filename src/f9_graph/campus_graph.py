@@ -5,6 +5,7 @@ from typing import Any
 
 from datamodel import Course
 
+# src = mapping.get(prev_course.room_id, prev_course.room_id)
 PERIOD_ORDER = {
     "1": 1,
     "2": 2,
@@ -194,8 +195,8 @@ def check_schedule_travel_feasibility(
             if next_order != prev_order + 1 or prev_course.code == next_course.code:
                 continue
 
-            src = mapping.get(prev_course.room_id, prev_course.room_id)
-            dst = mapping.get(next_course.room_id, next_course.room_id)
+            src = mapping.get(prev_course.room, prev_course.room)
+            dst = mapping.get(next_course.room, next_course.room)
             required = travel_minutes(graph, src, dst)
             if required is None or required > break_minutes:
                 violations.append(
